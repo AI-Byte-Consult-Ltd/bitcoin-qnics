@@ -11,9 +11,53 @@
 #include <uint256.h>
 #include <util/check.h>
 
+#include <algorithm>
+#include <cstdint>
+
+unsigned int GetBTQNextWorkRequired(const CBlockIndex* pindexLast, const Consensus::Params& params)
+{
+    assert(pindexLast != nullptr);
+    const int height{pindexLast->nHeight + 1};
+    assert(params.BTQForkActive(height));
+    const arith_uint256 pow_limit{UintToArith256(params.powLimit)};
+
+    // The fork block resets the difficulty to the minimum. Hash power on the
+    // new chain starts at zero, so keeping Bitcoin's difficulty would stall it.
+    // This also makes the fork block invalid for Bitcoin nodes (wrong nBits),
+    // so the two chains split cleanly at the fork height.
+    if (height == params.BTQForkHeight || params.fPowNoRetargeting) return pow_limit.GetCompact();
+
+    // Per-block adjustment: average target over the last `window` blocks
+    // (only blocks at or above the fork height), scaled by how long those
+    // blocks actually took versus the target spacing.
+    const int64_t window{std::min<int64_t>(params.nBTQDAAWindow, height - params.BTQForkHeight)};
+    const CBlockIndex* first{pindexLast->GetAncestor(pindexLast->nHeight - window)};
+    assert(first);
+
+    arith_uint256 sum_target{0};
+    for (const CBlockIndex* pindex{pindexLast}; pindex != first; pindex = pindex->pprev) {
+        arith_uint256 target;
+        target.SetCompact(pindex->nBits);
+        sum_target += target / window;
+    }
+
+    const int64_t expected_timespan{window * params.nPowTargetSpacing};
+    int64_t actual_timespan{pindexLast->GetBlockTime() - first->GetBlockTime()};
+    actual_timespan = std::clamp(actual_timespan, expected_timespan / 2, expected_timespan * 2);
+
+    arith_uint256 next_target{sum_target};
+    // Divide first to avoid overflow near the pow limit.
+    next_target /= expected_timespan;
+    next_target *= actual_timespan;
+    if (next_target > pow_limit || next_target == 0) next_target = pow_limit;
+    return next_target.GetCompact();
+}
+
 unsigned int GetNextWorkRequired(const CBlockIndex* pindexLast, const CBlockHeader *pblock, const Consensus::Params& params)
 {
     assert(pindexLast != nullptr);
+    if (params.BTQForkActive(pindexLast->nHeight + 1)) return GetBTQNextWorkRequired(pindexLast, params);
+
     unsigned int nProofOfWorkLimit = UintToArith256(params.powLimit).GetCompact();
 
     // Only change once per difficulty adjustment interval
@@ -89,6 +133,9 @@ unsigned int CalculateNextWorkRequired(const CBlockIndex* pindexLast, int64_t nF
 bool PermittedDifficultyTransition(const Consensus::Params& params, int64_t height, uint32_t old_nbits, uint32_t new_nbits)
 {
     if (params.fPowAllowMinDifficultyBlocks) return true;
+    // After the Bitcoin Quantum fork the difficulty changes every block
+    // (see GetBTQNextWorkRequired), so the 2016-block bounds do not apply.
+    if (height >= params.BTQForkHeight) return true;
 
     if (height % params.DifficultyAdjustmentInterval() == 0) {
         int64_t smallest_timespan = params.nPowTargetTimespan/4;

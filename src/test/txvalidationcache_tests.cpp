@@ -123,6 +123,9 @@ static void ValidateCheckInputsForAllFlags(const CTransaction &tx, script_verify
 
         // Randomly selects flag combinations
         script_verify_flags test_flags = script_verify_flags::from_int(insecure_rand.randrange(MAX_SCRIPT_VERIFY_FLAGS));
+        // Bitcoin Quantum: SCRIPT_ENABLE_FORKID is a hard fork (not a soft fork) and these
+        // vectors are Bitcoin signatures; replay protection is covered by btq_fork_tests.
+        test_flags &= ~SCRIPT_ENABLE_FORKID;
 
         // Filter out incompatible flag choices
         if ((test_flags & SCRIPT_VERIFY_CLEANSTACK)) {
