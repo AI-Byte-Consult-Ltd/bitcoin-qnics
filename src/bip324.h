@@ -62,6 +62,8 @@ public:
      * and decryption can be tested without knowing the other side's private key.
      */
     void Initialize(const EllSwiftPubKey& their_pubkey, bool initiator, bool self_decrypt = false) noexcept;
+    /** Same, with an explicit network magic instead of Params().MessageStart() (used by tests). */
+    void Initialize(const EllSwiftPubKey& their_pubkey, bool initiator, bool self_decrypt, std::span<const unsigned char, 4> magic) noexcept;
 
     /** Determine whether this cipher is fully initialized. */
     explicit operator bool() const noexcept { return m_send_l_cipher.has_value(); }

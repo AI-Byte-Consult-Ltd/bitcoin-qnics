@@ -8,9 +8,10 @@ unchanged (see [COPYING](COPYING)).
 
 Status (honest): Bitcoin Quantum shares Bitcoin's history up to block 981 499
 and splits at block **981 500** with two-way replay protection, a difficulty
-reset and a per-block difficulty adjustment. Its own network identity (magic
-bytes, ports, addresses) and post-quantum signatures are **not** implemented
-yet. Details: [doc/bitcoin-quantum.md](doc/bitcoin-quantum.md).
+reset and a per-block difficulty adjustment, on its own network (magic bytes,
+ports, data directory). Own address formats and post-quantum signatures are
+**not** implemented yet.
+Details and what is still missing: [doc/bitcoin-quantum.md](doc/bitcoin-quantum.md).
 
 The upstream Bitcoin Core README follows.
 

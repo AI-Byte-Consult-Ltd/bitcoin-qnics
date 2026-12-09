@@ -50,6 +50,7 @@
 #include <uint256.h>
 #include <undo.h>
 #include <util/byte_units.h>
+#include <util/chaintype.h>
 #include <util/check.h>
 #include <util/fs.h>
 #include <util/fs_helpers.h>
@@ -5117,10 +5118,26 @@ void ChainstateManager::LoadExternalBlockFile(
             try {
                 // locate a header
                 MessageStartChars buf;
-                blkdat.FindByte(std::byte(params.MessageStart()[0]));
+                // Bitcoin Quantum: on mainnet also accept Bitcoin block files
+                // (magic f9beb4d9), to import the shared pre-fork history.
+                static constexpr MessageStartChars BTC_MAINNET_MAGIC{0xf9, 0xbe, 0xb4, 0xd9};
+                const bool accept_btc{params.GetChainType() == ChainType::MAIN};
+                if (accept_btc) {
+                    // Stop at the first byte that can start either magic.
+                    while (true) {
+                        uint8_t b;
+                        blkdat >> b;
+                        if (b == params.MessageStart()[0] || b == BTC_MAINNET_MAGIC[0]) {
+                            blkdat.SetPos(blkdat.GetPos() - 1);
+                            break;
+                        }
+                    }
+                } else {
+                    blkdat.FindByte(std::byte(params.MessageStart()[0]));
+                }
                 nRewind = blkdat.GetPos() + 1;
                 blkdat >> buf;
-                if (buf != params.MessageStart()) {
+                if (buf != params.MessageStart() && !(accept_btc && buf == BTC_MAINNET_MAGIC)) {
                     continue;
                 }
                 // read size

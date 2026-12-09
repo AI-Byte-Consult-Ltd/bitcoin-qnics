@@ -16,6 +16,11 @@
 #include <script/signingprovider.h>
 #include <test/util/setup_common.h>
 #include <util/chaintype.h>
+#include <util/fs.h>
+#include <util/strencodings.h>
+#include <validation.h>
+
+#include <cstdio>
 
 #include <boost/test/unit_test.hpp>
 
@@ -159,6 +164,42 @@ BOOST_AUTO_TEST_CASE(replay_protection)
         BOOST_CHECK(!btq.Verify(SCRIPT_VERIFY_P2SH | SCRIPT_VERIFY_WITNESS));
         g_btq_forkid_signing = false;
     }
+}
+
+BOOST_AUTO_TEST_CASE(mainnet_network_identity)
+{
+    const auto params = CreateChainParams(*m_node.args, ChainType::MAIN);
+    const MessageStartChars btq_magic{0xbf, 0x71, 0xa4, 0xd5};
+    BOOST_CHECK(params->MessageStart() == btq_magic);
+    BOOST_CHECK_EQUAL(params->GetDefaultPort(), 8433);
+    BOOST_CHECK(params->DNSSeeds().empty());
+    BOOST_CHECK(params->FixedSeeds().empty());
+    // Genesis (and so the whole pre-fork history) is Bitcoin's.
+    BOOST_CHECK_EQUAL(params->GetConsensus().hashGenesisBlock.GetHex(), "000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f");
+}
+
+BOOST_FIXTURE_TEST_CASE(import_bitcoin_block_file, TestingSetup)
+{
+    // A Bitcoin block file (magic f9beb4d9) with Bitcoin block 1, preceded by junk.
+    const std::vector<unsigned char> block1{ParseHex("010000006fe28c0ab6f1b372c1a6a246ae63f74f931e8365e15a089c68d6190000000000982051fd1e4ba744bbbe680e1fee14677ba1a3c3540bf7b1cdb606e857233e0e61bc6649ffff001d01e362990101000000010000000000000000000000000000000000000000000000000000000000000000ffffffff0704ffff001d0104ffffffff0100f2052a0100000043410496b538e853519c726a2c91e61ec11600ae1390813a627c66fb8be7947be63c52da7589379515d4e0a604f8141781e62294721166bf621e73a82cbf2342c858eeac00000000")};
+    const fs::path path{m_args.GetDataDirBase() / "btc_blk.dat"};
+    {
+        AutoFile out{fsbridge::fopen(path, "wb")};
+        const std::vector<unsigned char> junk{0xf9, 0x00, 0xbf, 0x71, 0x12};
+        out.write(std::as_bytes(std::span{junk}));
+        const std::vector<unsigned char> magic{0xf9, 0xbe, 0xb4, 0xd9};
+        out.write(std::as_bytes(std::span{magic}));
+        out << uint32_t(block1.size());
+        out.write(std::as_bytes(std::span{block1}));
+        BOOST_REQUIRE_EQUAL(out.fclose(), 0);
+    }
+    AutoFile in{fsbridge::fopen(path, "rb")};
+    m_node.chainman->LoadExternalBlockFile(in);
+    BlockValidationState state;
+    BOOST_CHECK(m_node.chainman->ActiveChainstate().ActivateBestChain(state));
+    LOCK(cs_main);
+    BOOST_CHECK_EQUAL(m_node.chainman->ActiveChain().Height(), 1);
+    BOOST_CHECK_EQUAL(m_node.chainman->ActiveChain().Tip()->GetBlockHash().GetHex(), "00000000839a8e6886ab5951d76f411475428afc90947ee320161bbf18eb6048");
 }
 
 BOOST_AUTO_TEST_SUITE_END()
