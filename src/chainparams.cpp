@@ -88,6 +88,7 @@ static void HandleDeploymentArgs(const ArgsManager& args, CChainParams::Deployme
 
 void ReadMainNetArgs(const ArgsManager& args, CChainParams::MainNetOptions& options)
 {
+    options.bitcoin_network = args.GetBoolArg("-btcsync", false);
     HandleDeploymentArgs(args, options.dep_opts);
 }
 

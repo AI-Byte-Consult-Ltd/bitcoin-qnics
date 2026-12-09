@@ -33,7 +33,7 @@ BIP324Cipher::BIP324Cipher(const CKey& key, const EllSwiftPubKey& pubkey) noexce
 
 void BIP324Cipher::Initialize(const EllSwiftPubKey& their_pubkey, bool initiator, bool self_decrypt) noexcept
 {
-    Initialize(their_pubkey, initiator, self_decrypt, std::span<const unsigned char, 4>{Params().MessageStart()});
+    Initialize(their_pubkey, initiator, self_decrypt, std::span<const unsigned char, 4>{Params().NetMessageStart()});
 }
 
 void BIP324Cipher::Initialize(const EllSwiftPubKey& their_pubkey, bool initiator, bool self_decrypt, std::span<const unsigned char, 4> message_header) noexcept

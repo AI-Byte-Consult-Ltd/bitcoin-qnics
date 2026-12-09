@@ -189,9 +189,9 @@ BOOST_AUTO_TEST_CASE(activation_height)
 {
     const auto main{CreateChainParams(*m_node.args, ChainType::MAIN)};
     const Consensus::Params& p{main->GetConsensus()};
-    BOOST_CHECK_EQUAL(p.BTQQuantumHeight, 981500);
-    BOOST_CHECK(!(BTQScriptFlags(p, 981499) & SCRIPT_VERIFY_QUANTUM));
-    BOOST_CHECK(BTQScriptFlags(p, 981500) & SCRIPT_VERIFY_QUANTUM);
+    BOOST_CHECK_EQUAL(p.BTQQuantumHeight, 979500);
+    BOOST_CHECK(!(BTQScriptFlags(p, 979499) & SCRIPT_VERIFY_QUANTUM));
+    BOOST_CHECK(BTQScriptFlags(p, 979500) & SCRIPT_VERIFY_QUANTUM);
 
     // Quantum rules never activate before the fork, even if set lower.
     Consensus::Params q{p};
@@ -199,8 +199,8 @@ BOOST_AUTO_TEST_CASE(activation_height)
     BOOST_CHECK(!(BTQScriptFlags(q, 200) & SCRIPT_VERIFY_QUANTUM));
     // And can be moved past the fork on its own.
     q.BTQQuantumHeight = 990000;
-    BOOST_CHECK(BTQScriptFlags(q, 981500) & SCRIPT_ENABLE_FORKID);
-    BOOST_CHECK(!(BTQScriptFlags(q, 981500) & SCRIPT_VERIFY_QUANTUM));
+    BOOST_CHECK(BTQScriptFlags(q, 979500) & SCRIPT_ENABLE_FORKID);
+    BOOST_CHECK(!(BTQScriptFlags(q, 979500) & SCRIPT_VERIFY_QUANTUM));
     BOOST_CHECK(BTQScriptFlags(q, 990000) & SCRIPT_VERIFY_QUANTUM);
 
     const auto test{CreateChainParams(*m_node.args, ChainType::TESTNET4)};

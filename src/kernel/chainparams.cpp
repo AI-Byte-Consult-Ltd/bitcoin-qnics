@@ -126,9 +126,13 @@ public:
         consensus.powLimit = uint256{"00000000ffffffffffffffffffffffffffffffffffffffffffffffffffffffff"};
         consensus.nPowTargetTimespan = 14 * 24 * 60 * 60; // two weeks
         consensus.nPowTargetSpacing = 10 * 60;
-        consensus.BTQForkHeight = 981500; // Bitcoin Quantum hard fork (owner's decision 2026-12-08)
-        consensus.BTQQuantumHeight = 981500; // ML-DSA-44 witness v2 from the fork block (owner's decision 2026-12-09)
-        consensus.nBTQForkDifficultyDivisor = 1000; // fork block at 1/1000 of Bitcoin's difficulty (owner's decision 2026-12-09)
+        // Owner's decision 2026-12-09 evening: launch the same day, on his laptop
+        // only, from an already mined Bitcoin block: balances as of block 979 499.
+        consensus.BTQForkHeight = 979500; // Bitcoin Quantum hard fork
+        consensus.BTQQuantumHeight = 979500; // ML-DSA-44 witness v2 from the fork block
+        // Minimum difficulty at the fork block: one laptop CPU must be able to mine
+        // it (1/1000 of Bitcoin's difficulty would need ~1/1000 of its hash power).
+        consensus.nBTQForkDifficultyDivisor = 0;
         consensus.fPowAllowMinDifficultyBlocks = false;
         consensus.enforce_BIP94 = false;
         consensus.fPowNoRetargeting = false;
@@ -173,6 +177,19 @@ public:
         // release ASAP to avoid it where possible.
         // Bitcoin Quantum: no DNS seeds yet; Bitcoin's seeds serve Bitcoin nodes only.
         vSeeds.clear();
+        if (opts.bitcoin_network) {
+            // -btcsync: download the shared history from Bitcoin nodes. After the
+            // fork height their blocks are invalid here and they are disconnected.
+            m_net_message_start = MessageStartChars{0xf9, 0xbe, 0xb4, 0xd9};
+            nDefaultPort = 8333;
+            vSeeds.emplace_back("dnsseed.bluematt.me.");
+            vSeeds.emplace_back("seed.bitcoin.jonasschnelli.ch.");
+            vSeeds.emplace_back("seed.btc.petertodd.net.");
+            vSeeds.emplace_back("seed.bitcoin.sprovoost.nl.");
+            vSeeds.emplace_back("dnsseed.emzy.de.");
+            vSeeds.emplace_back("seed.bitcoin.wiz.biz.");
+            vSeeds.emplace_back("seed.mainnet.achownodes.org.");
+        }
 
         // Address formats are still Bitcoin's (same keys work on both chains;
         // replay protection keeps transactions apart). Own formats: next step.
@@ -187,6 +204,9 @@ public:
 
         // Bitcoin Quantum: Bitcoin's fixed seeds are Bitcoin nodes, not ours.
         vFixedSeeds.clear();
+        if (opts.bitcoin_network) {
+            vFixedSeeds = std::vector<uint8_t>(std::begin(chainparams_seed_main), std::end(chainparams_seed_main));
+        }
 
         fDefaultConsistencyChecks = false;
         m_is_mockable_chain = false;
