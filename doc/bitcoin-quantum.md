@@ -104,7 +104,9 @@ Not built yet:
       formats (`1...`, `3...`, `bc1...`): the same keys own coins on both
       chains and replay protection keeps transactions apart, but a user can
       confuse the two. Changing it needs the Bitcoin test vectors regenerated.
-- [ ] Wallet support for quantum keys (descriptors, balance, sending from
+- [x] **Web wallet (prototype)** for phones and desktop, keys in the browser,
+      node bridge `-btqwallet`: see [bitcoin-quantum-wallet.md](bitcoin-quantum-wallet.md).
+- [ ] Built-in (bitcoind) wallet support for quantum keys (descriptors, balance, sending from
       the wallet), PSBT fields for quantum inputs.
 - [ ] Migration policy for coins still in ECDSA/Schnorr outputs (today they
       remain spendable with their old keys; users move them with a normal
