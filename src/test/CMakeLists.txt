@@ -82,6 +82,7 @@ add_executable(test_bitcoin
   pmt_tests.cpp
   pool_tests.cpp
   btq_fork_tests.cpp
+  mldsa44_tests.cpp
   pow_tests.cpp
   prevector_tests.cpp
   private_broadcast_tests.cpp
@@ -154,6 +155,7 @@ target_json_data_sources(test_bitcoin
   data/blockfilters.json
   data/key_io_invalid.json
   data/key_io_valid.json
+  data/mldsa44_acvp.json
   data/script_tests.json
   data/sighash.json
   data/siphash.json
