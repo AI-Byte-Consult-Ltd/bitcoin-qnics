@@ -4,10 +4,11 @@ $ErrorActionPreference = "Stop"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $cli = Join-Path $here "bitcoin-cli.exe"
 $net = @("-chain=btqtest", "-datadir=$here\data")
-function Cli { (& $cli @net @args) -join "`n" }
-function CliJson { Cli @args | ConvertFrom-Json }
+# Not "Cli": in Windows PowerShell that is an alias of Clear-Item, and aliases win over functions.
+function BtqCli { (& $cli @net @args) -join "`n" }
+function BtqCliJson { BtqCli @args | ConvertFrom-Json }
 
-try { Cli getblockcount | Out-Null } catch { }
+try { BtqCli getblockcount | Out-Null } catch { }
 if ($LASTEXITCODE -ne 0) {
     Write-Host "Узел не запущен. Сначала откройте 1-start-node.bat и подождите 10 секунд." -ForegroundColor Red
     exit 1
@@ -15,7 +16,7 @@ if ($LASTEXITCODE -ne 0) {
 
 $keyFile = Join-Path $here "quantum-key.json"
 if (-not (Test-Path $keyFile)) {
-    Cli createquantumkey | Set-Content -Encoding UTF8 $keyFile
+    BtqCli createquantumkey | Set-Content -Encoding UTF8 $keyFile
     Write-Host "Создан новый квантовый ключ (ML-DSA-44), он сохранён в quantum-key.json." -ForegroundColor Green
 }
 $key = Get-Content $keyFile -Raw | ConvertFrom-Json
@@ -24,9 +25,9 @@ Write-Host "Майнинг идёт на процессоре. Останови�
 Write-Host ""
 
 while ($true) {
-    $found = CliJson generatetoaddress 1 $key.address 3000000
+    $found = BtqCliJson generatetoaddress 1 $key.address 3000000
     if ($found.Count -gt 0) {
-        $info = CliJson getmininginfo
+        $info = BtqCliJson getmininginfo
         $time = Get-Date -Format "HH:mm:ss"
         Write-Host ("{0}  Найден блок {1}! Награда 50 tBTQ. Сложность {2:G4}" -f $time, $info.blocks, $info.difficulty) -ForegroundColor Green
     } else {
