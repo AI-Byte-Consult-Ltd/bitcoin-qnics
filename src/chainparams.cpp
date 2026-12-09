@@ -125,6 +125,12 @@ void ReadRegTestArgs(const ArgsManager& args, CChainParams::RegTestOptions& opti
         }
         options.btq_fork_height = static_cast<int>(*value);
     }
+    if (const auto value{args.GetIntArg("-btqquantumheight")}) {
+        if (*value < 1 || *value >= std::numeric_limits<int>::max()) {
+            throw std::runtime_error(strprintf("Invalid height value (%d) for -btqquantumheight.", *value));
+        }
+        options.btq_quantum_height = static_cast<int>(*value);
+    }
 
     HandleDeploymentArgs(args, options.dep_opts);
 }

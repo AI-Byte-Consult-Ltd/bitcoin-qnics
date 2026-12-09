@@ -171,6 +171,8 @@ static const CRPCConvertParam vRPCConvertParams[] =
     { "createrawtransaction", 4, "version" },
     { "decoderawtransaction", 1, "iswitness" },
     { "signrawtransactionwithkey", 1, "privkeys" },
+    { "signrawtransactionwithquantumkey", 1, "seeds" },
+    { "signrawtransactionwithquantumkey", 2, "prevtxs" },
     { "signrawtransactionwithkey", 2, "prevtxs" },
     { "signrawtransactionwithwallet", 1, "prevtxs" },
     { "sendrawtransaction", 1, "maxfeerate" },

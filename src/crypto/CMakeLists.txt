@@ -28,6 +28,15 @@ target_link_libraries(bitcoin_crypto
     core_interface
 )
 
+# Bitcoin Quantum: ML-DSA-44 (FIPS 204) from vendored mldsa-native, see mldsa/README.md.
+add_library(btq_mldsa STATIC EXCLUDE_FROM_ALL mldsa/mldsa_native.c)
+target_compile_definitions(btq_mldsa PRIVATE MLD_CONFIG_FILE="btq_mldsa_config.h")
+target_include_directories(btq_mldsa PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/mldsa)
+set_target_properties(btq_mldsa PROPERTIES C_STANDARD 99 C_VISIBILITY_PRESET hidden POSITION_INDEPENDENT_CODE ON)
+target_sources(bitcoin_crypto PRIVATE mldsa44.cpp)
+set_source_files_properties(mldsa44.cpp PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_CURRENT_SOURCE_DIR}/mldsa)
+target_link_libraries(bitcoin_crypto PRIVATE btq_mldsa)
+
 if(HAVE_SSE41)
   target_compile_definitions(bitcoin_crypto PRIVATE ENABLE_SSE41)
   target_sources(bitcoin_crypto PRIVATE sha256_sse41.cpp)

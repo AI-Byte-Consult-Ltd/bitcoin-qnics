@@ -126,6 +126,7 @@ static void ValidateCheckInputsForAllFlags(const CTransaction &tx, script_verify
         // Bitcoin Quantum: SCRIPT_ENABLE_FORKID is a hard fork (not a soft fork) and these
         // vectors are Bitcoin signatures; replay protection is covered by btq_fork_tests.
         test_flags &= ~SCRIPT_ENABLE_FORKID;
+        test_flags &= ~SCRIPT_VERIFY_QUANTUM;
 
         // Filter out incompatible flag choices
         if ((test_flags & SCRIPT_VERIFY_CLEANSTACK)) {

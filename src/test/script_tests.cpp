@@ -146,6 +146,7 @@ void DoTest(const CScript& scriptPubKey, const CScript& scriptSig, const CScript
         // Bitcoin Quantum: SCRIPT_ENABLE_FORKID is a hard fork (not a soft fork) and these
         // vectors are Bitcoin signatures; replay protection is covered by btq_fork_tests.
         extra_flags &= ~SCRIPT_ENABLE_FORKID;
+        extra_flags &= ~SCRIPT_VERIFY_QUANTUM;
         script_verify_flags combined_flags{expect ? (flags & ~extra_flags) : (flags | extra_flags)};
         // Weed out some invalid flag combinations.
         if (combined_flags & SCRIPT_VERIFY_CLEANSTACK && ~combined_flags & (SCRIPT_VERIFY_P2SH | SCRIPT_VERIFY_WITNESS)) continue;

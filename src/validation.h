@@ -1445,6 +1445,10 @@ inline constexpr script_verify_flags CONSENSUS_SCRIPT_VERIFY_FLAGS{
 // (a subset of CONSENSUS_SCRIPT_VERIFY_FLAGS)
 script_verify_flags GetBlockScriptFlags(const CBlockIndex& block_index, const ChainstateManager& chainman);
 
+/** Bitcoin Quantum hard-fork script flags for a block at the given height
+ *  (replay protection and witness v2 ML-DSA-44 signatures). */
+script_verify_flags BTQScriptFlags(const Consensus::Params& params, int height);
+
 /** The context CheckInputScripts is called in, which decides how a
  *  script failure is reported: as a consensus failure for blocks,
  *  or as a standardness failure for the mempool. The flags alone can't
