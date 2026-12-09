@@ -77,6 +77,13 @@ Built and covered by tests (`src/test/btq_fork_tests.cpp`,
     signs the inputs that spend this key's outputs and checks every input
     under Bitcoin Quantum rules.
 
+- [x] **Test network** `-chain=btqtest`: own genesis (09.12.2026), all
+      Bitcoin Quantum rules (replay protection, per-block difficulty, ML-DSA-44)
+      from block 1, minimum difficulty low enough for a laptop CPU, 2-minute
+      target spacing, magic `b7517471`, P2P port 18433, RPC port 18432,
+      addresses `tq1...`. Coins have no value. Windows package scripts and a
+      Russian guide: `contrib/btq-windows/`.
+
 Not built yet:
 
 - [ ] Own address formats. Addresses and private keys are still Bitcoin's

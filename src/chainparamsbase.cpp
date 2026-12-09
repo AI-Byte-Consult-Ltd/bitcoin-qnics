@@ -73,6 +73,8 @@ std::unique_ptr<CBaseChainParams> CreateBaseChainParams(const ArgsManager& args,
         return std::make_unique<CBaseChainParams>(GetSignetDataDir(args), 38332);
     case ChainType::REGTEST:
         return std::make_unique<CBaseChainParams>("regtest", 18443);
+    case ChainType::BTQTEST:
+        return std::make_unique<CBaseChainParams>("btqtest", 18432);
     }
     AssertUnreachable();
 }

@@ -20,6 +20,11 @@
 
 #ifdef WIN32
 #include <windows.h>
+#if defined(__MINGW64_VERSION_MAJOR) && __MINGW64_VERSION_MAJOR < 12
+// Older mingw-w64 headers (e.g. Ubuntu 24.04's v11) lack this declaration,
+// although kernel32 exports it (Windows 10 1607+).
+extern "C" WINBASEAPI HRESULT WINAPI SetThreadDescription(HANDLE hThread, PCWSTR lpThreadDescription);
+#endif
 #endif
 
 //! Set the thread's name at the process level. Does not affect the

@@ -166,6 +166,23 @@ BOOST_AUTO_TEST_CASE(replay_protection)
     }
 }
 
+BOOST_AUTO_TEST_CASE(test_network_params)
+{
+    const auto params = CreateChainParams(*m_node.args, ChainType::BTQTEST);
+    const Consensus::Params& c{params->GetConsensus()};
+    BOOST_CHECK(c.hashGenesisBlock == uint256{"0000077759509873482694613ad9106fd1b790a1e94859d6824a3e9d4d2e4895"});
+    BOOST_CHECK(CheckProofOfWork(c.hashGenesisBlock, params->GenesisBlock().nBits, c));
+    BOOST_CHECK_EQUAL(c.BTQForkHeight, 1);
+    BOOST_CHECK_EQUAL(c.BTQQuantumHeight, 1);
+    BOOST_CHECK(BTQScriptFlags(c, 1) & SCRIPT_VERIFY_QUANTUM);
+    const MessageStartChars magic{0xb7, 0x51, 0x74, 0x71};
+    BOOST_CHECK(params->MessageStart() == magic);
+    BOOST_CHECK_EQUAL(params->GetDefaultPort(), 18433);
+    BOOST_CHECK_EQUAL(params->Bech32HRP(), "tq");
+    BOOST_CHECK(GetNetworkForMagic(magic) == ChainType::BTQTEST);
+    BOOST_CHECK(ChainTypeFromString("btqtest") == ChainType::BTQTEST);
+}
+
 BOOST_AUTO_TEST_CASE(mainnet_network_identity)
 {
     const auto params = CreateChainParams(*m_node.args, ChainType::MAIN);

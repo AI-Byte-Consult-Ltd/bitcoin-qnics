@@ -439,6 +439,8 @@ private:
             return " signet";
         case ChainType::REGTEST:
             return " regtest";
+        case ChainType::BTQTEST:
+            return " btqtest";
         case ChainType::MAIN:
             return "";
         }

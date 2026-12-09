@@ -350,6 +350,88 @@ public:
 /**
  * Testnet (v4): public test network which is reset from time to time.
  */
+/**
+ * Bitcoin Quantum test network: own genesis, all Bitcoin Quantum rules
+ * (replay protection, per-block difficulty, ML-DSA-44 outputs) from block 1,
+ * low minimum difficulty so that a laptop CPU can mine. Coins have no value.
+ */
+class CBTQTestNetParams : public CChainParams {
+public:
+    CBTQTestNetParams(const TestNetOptions& opts) {
+        m_chain_type = ChainType::BTQTEST;
+        consensus.signet_blocks = false;
+        consensus.signet_challenge.clear();
+        consensus.nSubsidyHalvingInterval = 210000;
+        consensus.BIP34Height = 1;
+        consensus.BIP34Hash = uint256{};
+        consensus.BIP65Height = 1;
+        consensus.BIP66Height = 1;
+        consensus.CSVHeight = 1;
+        consensus.SegwitHeight = 0;
+        consensus.MinBIP9WarningHeight = 0;
+        consensus.powLimit = uint256{"0000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"};
+        consensus.nPowTargetTimespan = 14 * 24 * 60 * 60;
+        consensus.nPowTargetSpacing = 2 * 60; // 2 minutes, so that progress is visible
+        consensus.fPowAllowMinDifficultyBlocks = false;
+        consensus.enforce_BIP94 = false;
+        consensus.fPowNoRetargeting = false;
+        consensus.BTQForkHeight = 1;
+        consensus.BTQQuantumHeight = 1;
+
+        consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].bit = 28;
+        consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE;
+        consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
+        consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].min_activation_height = 0;
+        consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].threshold = 1512;
+        consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].period = 2016;
+
+        ApplyDeploymentOptions(opts.dep_opts);
+
+        consensus.nMinimumChainWork = uint256{};
+        consensus.defaultAssumeValid = uint256{};
+
+        pchMessageStart[0] = 0xb7;
+        pchMessageStart[1] = 0x51;
+        pchMessageStart[2] = 0x74;
+        pchMessageStart[3] = 0x71;
+        nDefaultPort = 18433;
+        nPruneAfterHeight = 1000;
+        m_assumed_blockchain_size = 1;
+        m_assumed_chain_state_size = 1;
+
+        const char* genesis_msg = "09/Dec/2026 Bitcoin Quantum test network";
+        const CScript genesis_script = CScript() << "000000000000000000000000000000000000000000000000000000000000000000"_hex << OP_CHECKSIG;
+        genesis = CreateGenesisBlock(genesis_msg, genesis_script, 1796826600, 33919, 0x1f00ffff, 1, 50 * COIN);
+        consensus.hashGenesisBlock = genesis.GetHash();
+        assert(consensus.hashGenesisBlock == uint256{"0000077759509873482694613ad9106fd1b790a1e94859d6824a3e9d4d2e4895"});
+        assert(genesis.hashMerkleRoot == uint256{"9b389caa9aa188e5e964543d40c317d92f9a4aebb237e6a5489d55aac2b77974"});
+
+        // No seeds in the code: nodes are found with -addnode / -seednode.
+        vFixedSeeds.clear();
+        vSeeds.clear();
+
+        base58Prefixes[PUBKEY_ADDRESS] = std::vector<unsigned char>(1,111);
+        base58Prefixes[SCRIPT_ADDRESS] = std::vector<unsigned char>(1,196);
+        base58Prefixes[SECRET_KEY] =     std::vector<unsigned char>(1,239);
+        base58Prefixes[EXT_PUBLIC_KEY] = {0x04, 0x35, 0x87, 0xCF};
+        base58Prefixes[EXT_SECRET_KEY] = {0x04, 0x35, 0x83, 0x94};
+
+        bech32_hrp = "tq";
+        silent_payments_hrp = "tqsp";
+
+        fDefaultConsistencyChecks = false;
+        m_is_mockable_chain = false;
+
+        m_assumeutxo_data = {};
+        chainTxData = ChainTxData{0, 0, 0};
+
+        m_headers_sync_params = HeadersSyncParams{
+            .commitment_period = 616,
+            .redownload_buffer_size = 16199,
+        };
+    }
+};
+
 class CTestNet4Params : public CChainParams {
 public:
     CTestNet4Params(const TestNetOptions& opts) {
@@ -717,6 +799,11 @@ std::unique_ptr<const CChainParams> CChainParams::TestNet4(const TestNetOptions&
     return std::make_unique<const CTestNet4Params>(options);
 }
 
+std::unique_ptr<const CChainParams> CChainParams::BTQTestNet(const TestNetOptions& options)
+{
+    return std::make_unique<const CBTQTestNetParams>(options);
+}
+
 std::vector<int> CChainParams::GetAvailableSnapshotHeights() const
 {
     std::vector<int> heights;
@@ -735,6 +822,7 @@ std::optional<ChainType> GetNetworkForMagic(const MessageStartChars& message)
     const auto testnet4_msg = CChainParams::TestNet4()->MessageStart();
     const auto regtest_msg = CChainParams::RegTest()->MessageStart();
     const auto signet_msg = CChainParams::SigNet()->MessageStart();
+    const auto btqtest_msg = CChainParams::BTQTestNet()->MessageStart();
 
     if (std::ranges::equal(message, mainnet_msg)) {
         return ChainType::MAIN;
@@ -746,6 +834,8 @@ std::optional<ChainType> GetNetworkForMagic(const MessageStartChars& message)
         return ChainType::REGTEST;
     } else if (std::ranges::equal(message, signet_msg)) {
         return ChainType::SIGNET;
+    } else if (std::ranges::equal(message, btqtest_msg)) {
+        return ChainType::BTQTEST;
     }
     return std::nullopt;
 }
