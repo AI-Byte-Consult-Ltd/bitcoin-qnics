@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="BTQ Wallet">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.svg">
+<title>Bitcoin Quantum Wallet</title>
+<style>
+  :root { color-scheme: dark; --bg:#0f172a; --card:#1e293b; --line:#334155; --text:#e2e8f0; --muted:#94a3b8; --accent:#f59e0b; --ok:#22c55e; --bad:#ef4444; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  main { max-width:520px; margin:0 auto; padding:16px; }
+  header { display:flex; align-items:center; gap:10px; margin:8px 0 16px; }
+  header img { width:36px; height:36px; }
+  header h1 { font-size:20px; margin:0; }
+  header small { color:var(--muted); display:block; font-size:12px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; margin-bottom:14px; }
+  .card h2 { font-size:15px; margin:0 0 10px; color:var(--muted); font-weight:600; }
+  .big { font-size:30px; font-weight:700; letter-spacing:.3px; }
+  .row { display:flex; justify-content:space-between; gap:8px; color:var(--muted); font-size:14px; margin-top:4px; }
+  .addr { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:13px; word-break:break-all; background:#0b1222; border-radius:10px; padding:10px; }
+  .seed { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:15px; word-break:break-all; background:#0b1222; border:1px dashed var(--accent); border-radius:10px; padding:12px; }
+  label { display:block; font-size:14px; color:var(--muted); margin:10px 0 4px; }
+  input, textarea { width:100%; padding:12px; border-radius:10px; border:1px solid var(--line); background:#0b1222; color:var(--text); font-size:16px; }
+  textarea { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:14px; }
+  button { width:100%; padding:13px; border:0; border-radius:10px; background:var(--accent); color:#111; font-weight:700; font-size:16px; margin-top:12px; cursor:pointer; }
+  button.ghost { background:transparent; color:var(--text); border:1px solid var(--line); font-weight:600; }
+  button.danger { background:transparent; color:var(--bad); border:1px solid var(--bad); }
+  button:disabled { opacity:.5; }
+  .inline { display:flex; gap:8px; } .inline > * { flex:1; }
+  .msg { margin-top:10px; font-size:14px; white-space:pre-wrap; word-break:break-word; }
+  .msg.ok { color:var(--ok); } .msg.bad { color:var(--bad); }
+  ul.tx { list-style:none; padding:0; margin:0; } ul.tx li { display:flex; justify-content:space-between; border-top:1px solid var(--line); padding:8px 0; font-size:14px; }
+  ul.tx li span:last-child { color:var(--muted); }
+  .warn { color:var(--accent); font-size:14px; }
+  .hidden { display:none !important; }
+  footer { color:var(--muted); font-size:12px; text-align:center; margin:20px 0; }
+</style>
+</head>
+<body>
+<main>
+  <header><img src="icon.svg" alt=""><div><h1>Bitcoin Quantum</h1><small id="net">подключение к узлу…</small></div></header>
+
+  <section id="welcome" class="card hidden">
+    <h2>Новый кошелёк</h2>
+    <p>Кошелёк хранит ключ только на этом устройстве. Узел никогда не видит ключ: подпись делается здесь, квантово-устойчивой подписью ML-DSA-44.</p>
+    <button id="create">Создать кошелёк</button>
+    <label for="restoreSeed">Или восстановить по ключу восстановления (64 символа)</label>
+    <textarea id="restoreSeed" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+    <button id="restore" class="ghost">Восстановить</button>
+    <div id="welcomeMsg" class="msg"></div>
+  </section>
+
+  <section id="backup" class="card hidden">
+    <h2>Ключ восстановления</h2>
+    <p class="warn">Перепишите эти 64 символа на бумагу и храните в надёжном месте. Кто знает ключ, тот распоряжается монетами. Потеряли телефон без ключа, значит, потеряли монеты.</p>
+    <div id="seedText" class="seed"></div>
+    <button id="backupDone">Я записал ключ</button>
+  </section>
+
+  <section id="wallet" class="hidden">
+    <div class="card">
+      <h2>Баланс</h2>
+      <div class="big"><span id="balance">…</span> BTQ</div>
+      <div class="row"><span>Созревают (намайненные, 100 блоков)</span><span id="immature">0</span></div>
+      <div class="row"><span>Входящие, без подтверждения</span><span id="incoming">0</span></div>
+      <div class="row"><span>Отправляются</span><span id="outgoing">0</span></div>
+      <div class="row"><span>Высота блока</span><span id="height">…</span></div>
+      <button id="refresh" class="ghost">Обновить</button>
+    </div>
+
+    <div class="card">
+      <h2>Мой адрес (получение и майнинг)</h2>
+      <div id="address" class="addr">…</div>
+      <button id="copy" class="ghost">Скопировать адрес</button>
+    </div>
+
+    <div class="card">
+      <h2>Перевод</h2>
+      <label for="to">Адрес получателя</label>
+      <input id="to" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="bc1z…">
+      <label for="amount">Сумма, BTQ</label>
+      <div class="inline"><input id="amount" inputmode="decimal" placeholder="0.5"><button id="all" class="ghost" style="margin-top:0;flex:0 0 90px">Всё</button></div>
+      <button id="prepare">Далее</button>
+      <div id="confirm" class="hidden">
+        <div id="summary" class="msg"></div>
+        <button id="sign">Подписать и отправить</button>
+        <button id="cancel" class="ghost">Отмена</button>
+      </div>
+      <div id="sendMsg" class="msg"></div>
+    </div>
+
+    <div class="card">
+      <h2>Поступления</h2>
+      <ul id="received" class="tx"></ul>
+    </div>
+
+    <div class="card">
+      <h2>Настройки</h2>
+      <button id="showSeed" class="ghost">Показать ключ восстановления</button>
+      <button id="forget" class="danger">Удалить кошелёк с этого устройства</button>
+    </div>
+  </section>
+  <footer>Bitcoin Quantum · AI Byte Consult Ltd · MIT</footer>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

@@ -317,6 +317,7 @@ BASE_SCRIPTS = [
     'feature_dersig.py',
     'feature_btq_fork.py',
     'feature_btq_quantum.py',
+    'feature_btq_webwallet.py',
     'feature_reindex_init.py',
     'feature_cltv.py',
     'rpc_uptime.py',
