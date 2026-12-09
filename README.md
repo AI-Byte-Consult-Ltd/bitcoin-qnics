@@ -6,10 +6,11 @@ AI Byte Consult Ltd. It is **not affiliated with, endorsed by, or part of the
 Bitcoin Core project**. The original MIT licence and copyright notices are kept
 unchanged (see [COPYING](COPYING)).
 
-Status (honest): at this point the code is identical to upstream Bitcoin Core.
-No Bitcoin Quantum network parameters, ticker, genesis block or post-quantum
-signature scheme are implemented yet. Planned work is tracked in
-[doc/bitcoin-quantum.md](doc/bitcoin-quantum.md).
+Status (honest): Bitcoin Quantum shares Bitcoin's history up to block 981 499
+and splits at block **981 500** with two-way replay protection, a difficulty
+reset and a per-block difficulty adjustment. Its own network identity (magic
+bytes, ports, addresses) and post-quantum signatures are **not** implemented
+yet. Details: [doc/bitcoin-quantum.md](doc/bitcoin-quantum.md).
 
 The upstream Bitcoin Core README follows.
 
