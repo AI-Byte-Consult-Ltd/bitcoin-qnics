@@ -158,6 +158,7 @@ std::list<SectionInfo> ArgsManager::GetUnrecognizedSections() const
         ChainTypeToString(ChainType::SIGNET),
         ChainTypeToString(ChainType::TESTNET),
         ChainTypeToString(ChainType::TESTNET4),
+        ChainTypeToString(ChainType::BTQTEST),
         ChainTypeToString(ChainType::MAIN),
     };
 

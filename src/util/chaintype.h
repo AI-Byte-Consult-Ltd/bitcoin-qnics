@@ -15,6 +15,7 @@ enum class ChainType {
     SIGNET,
     REGTEST,
     TESTNET4,
+    BTQTEST, //!< Bitcoin Quantum test network (own genesis, CPU-mineable)
 };
 
 std::string ChainTypeToString(ChainType chain);
