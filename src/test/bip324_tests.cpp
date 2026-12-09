@@ -19,6 +19,10 @@
 
 #include <boost/test/unit_test.hpp>
 
+//! The BIP324 test vectors are computed with Bitcoin mainnet's network magic;
+//! Bitcoin Quantum mainnet has its own magic, so pass Bitcoin's explicitly.
+static constexpr std::array<unsigned char, 4> BIP324_VECTOR_MAGIC{0xf9, 0xbe, 0xb4, 0xd9};
+
 namespace {
 
 struct BIP324Test : BasicTestingSetup {
@@ -60,7 +64,7 @@ void TestBIP324PacketVector(
     BIP324Cipher cipher(key, ellswift_ours);
     BOOST_CHECK(!cipher);
     BOOST_CHECK(cipher.GetOurPubKey() == ellswift_ours);
-    cipher.Initialize(ellswift_theirs, in_initiating);
+    cipher.Initialize(ellswift_theirs, in_initiating, /*self_decrypt=*/false, BIP324_VECTOR_MAGIC);
     BOOST_CHECK(cipher);
 
     // Compare session variables.
@@ -107,7 +111,7 @@ void TestBIP324PacketVector(
         BIP324Cipher dec_cipher(key, ellswift_ours);
         BOOST_CHECK(!dec_cipher);
         BOOST_CHECK(dec_cipher.GetOurPubKey() == ellswift_ours);
-        dec_cipher.Initialize(ellswift_theirs, (error == 1) ^ in_initiating, /*self_decrypt=*/true);
+        dec_cipher.Initialize(ellswift_theirs, (error == 1) ^ in_initiating, /*self_decrypt=*/true, BIP324_VECTOR_MAGIC);
         BOOST_CHECK(dec_cipher);
 
         // Compare session variables.
