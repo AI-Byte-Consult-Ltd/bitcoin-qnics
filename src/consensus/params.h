@@ -123,6 +123,16 @@ struct Params {
     bool fPowNoRetargeting;
     int64_t nPowTargetSpacing;
     int64_t nPowTargetTimespan;
+    /**
+     * Bitcoin Quantum hard fork. Blocks at and above this height follow
+     * Bitcoin Quantum rules: replay-protected signatures (SIGHASH_FORKID),
+     * a difficulty reset at the fork block and a per-block difficulty
+     * adjustment afterwards. std::numeric_limits<int>::max() = never.
+     */
+    int BTQForkHeight{std::numeric_limits<int>::max()};
+    /** Number of blocks the post-fork difficulty adjustment averages over. */
+    int64_t nBTQDAAWindow{144};
+    bool BTQForkActive(int height) const { return height >= BTQForkHeight; }
     std::chrono::seconds PowTargetSpacing() const
     {
         return std::chrono::seconds{nPowTargetSpacing};

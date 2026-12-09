@@ -42,6 +42,7 @@
 #include <random.h>
 #include <script/script.h>
 #include <script/sigcache.h>
+#include <script/sign.h>
 #include <signet.h>
 #include <tinyformat.h>
 #include <txdb.h>
@@ -1125,7 +1126,11 @@ bool MemPoolAccept::PolicyScriptChecks(Workspace& ws)
     const CTransaction& tx = *ws.m_ptx;
     TxValidationState& state = ws.m_state;
 
-    const script_verify_flags scriptVerifyFlags = (m_pool.m_opts.require_standard ? STANDARD_SCRIPT_VERIFY_FLAGS : m_active_chainstate.m_chainman.m_all_consensus_script_flags);
+    script_verify_flags scriptVerifyFlags = (m_pool.m_opts.require_standard ? STANDARD_SCRIPT_VERIFY_FLAGS : m_active_chainstate.m_chainman.m_all_consensus_script_flags);
+    // Bitcoin Quantum: mempool transactions target the next block.
+    if (m_active_chainstate.m_chainman.GetConsensus().BTQForkActive(m_active_chainstate.m_chain.Height() + 1)) {
+        scriptVerifyFlags |= SCRIPT_ENABLE_FORKID;
+    }
 
     // Check input scripts and signatures.
     // This is done last to help prevent CPU exhaustion denial-of-service attacks.
@@ -1165,6 +1170,10 @@ bool MemPoolAccept::ConsensusScriptChecks(Workspace& ws)
     // invalid blocks (using TestBlockValidity), however allowing such
     // transactions into the mempool can be exploited as a DoS attack.
     script_verify_flags currentBlockScriptVerifyFlags{GetBlockScriptFlags(*m_active_chainstate.m_chain.Tip(), m_active_chainstate.m_chainman)};
+    // Bitcoin Quantum: at the fork boundary the next block already needs replay protection.
+    if (m_active_chainstate.m_chainman.GetConsensus().BTQForkActive(m_active_chainstate.m_chain.Height() + 1)) {
+        currentBlockScriptVerifyFlags |= SCRIPT_ENABLE_FORKID;
+    }
 
     if (!CheckInputsFromMempoolAndCache(tx, state, m_view, m_pool, currentBlockScriptVerifyFlags,
                                         ws.m_precomputed_txdata, m_active_chainstate.CoinsTip(), GetValidationCache())) {
@@ -2360,7 +2369,12 @@ script_verify_flags GetBlockScriptFlags(const CBlockIndex& block_index, const Ch
     // GetAllConsensusScriptFlags() above.
     Assume((chainman.m_all_consensus_script_flags & flags) == flags);
 
-    return flags;
+    // Bitcoin Quantum replay protection. This is a hard fork, not a soft fork,
+    // so it is kept out of the consensus flag sets above (which must only ever
+    // tighten rules) and added here by height.
+    script_verify_flags result{flags};
+    if (consensusparams.BTQForkActive(block_index.nHeight)) result |= SCRIPT_ENABLE_FORKID;
+    return result;
 }
 
 
@@ -2987,6 +3001,23 @@ void Chainstate::UpdateTip(const CBlockIndex* pindexNew)
     // New best block
     if (m_mempool) {
         m_mempool->AddTransactionsUpdated(1);
+    }
+
+    // Bitcoin Quantum: when the tip crosses the fork boundary (either way),
+    // signatures in the mempool no longer match the rules of the next block,
+    // so drop them, and switch local signing to/from SIGHASH_FORKID.
+    const bool forkid_next{m_chainman.GetConsensus().BTQForkActive(pindexNew->nHeight + 1)};
+    if (forkid_next != g_btq_forkid_signing.load()) {
+        if (m_mempool) {
+            LOCK(m_mempool->cs);
+            for (const auto& entry : m_mempool->entryAll()) {
+                if (m_mempool->exists(entry.get().GetTx().GetHash())) {
+                    m_mempool->removeRecursive(entry.get().GetTx(), MemPoolRemovalReason::REORG);
+                }
+            }
+        }
+        LogInfo("Bitcoin Quantum replay protection %s for the next block (height %d)\n", forkid_next ? "active" : "inactive", pindexNew->nHeight + 1);
+        g_btq_forkid_signing = forkid_next;
     }
 
     std::vector<bilingual_str> warning_messages;
@@ -4662,6 +4693,9 @@ bool Chainstate::LoadChainTip()
     m_chainman.UpdateIBDStatus();
     m_last_flushed_block = pindex;
     tip = m_chain.Tip();
+    if (this == &m_chainman.ActiveChainstate()) {
+        g_btq_forkid_signing = m_chainman.GetConsensus().BTQForkActive(tip->nHeight + 1);
+    }
 
     // nSequenceId is one of the keys used to sort setBlockIndexCandidates. Ensure all
     // candidate sets are empty to avoid UB, as nSequenceId is about to be modified.

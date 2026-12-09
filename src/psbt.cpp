@@ -577,9 +577,9 @@ bool PSBTInputSignedAndVerified(const PartiallySignedTransaction& psbt, unsigned
     }
     const CMutableTransaction& tx = *unsigned_tx;
     if (txdata) {
-        return VerifyScript(input.final_script_sig, utxo.scriptPubKey, &input.final_script_witness, STANDARD_SCRIPT_VERIFY_FLAGS, MutableTransactionSignatureChecker{&tx, input_index, utxo.nValue, *txdata, MissingDataBehavior::FAIL});
+        return VerifyScript(input.final_script_sig, utxo.scriptPubKey, &input.final_script_witness, BTQSigningVerifyFlags(STANDARD_SCRIPT_VERIFY_FLAGS), MutableTransactionSignatureChecker{&tx, input_index, utxo.nValue, *txdata, MissingDataBehavior::FAIL});
     } else {
-        return VerifyScript(input.final_script_sig, utxo.scriptPubKey, &input.final_script_witness, STANDARD_SCRIPT_VERIFY_FLAGS, MutableTransactionSignatureChecker{&tx, input_index, utxo.nValue, MissingDataBehavior::FAIL});
+        return VerifyScript(input.final_script_sig, utxo.scriptPubKey, &input.final_script_witness, BTQSigningVerifyFlags(STANDARD_SCRIPT_VERIFY_FLAGS), MutableTransactionSignatureChecker{&tx, input_index, utxo.nValue, MissingDataBehavior::FAIL});
     }
 }
 
@@ -702,7 +702,20 @@ util::Expected<void, PSBTError> SignPSBTInput(const SigningProvider& provider, P
     }
 
     // Check all existing signatures use the sighash type
-    if (sighash == SIGHASH_DEFAULT) {
+    if (g_btq_forkid_signing) {
+        // Bitcoin Quantum: after the fork every signature carries SIGHASH_FORKID.
+        const int tap_byte{sighash | SIGHASH_FORKID};
+        const int ecdsa_byte{(sighash == SIGHASH_DEFAULT ? SIGHASH_ALL : sighash) | SIGHASH_FORKID};
+        if (!input.m_tap_key_sig.empty() && (input.m_tap_key_sig.size() != 65 || input.m_tap_key_sig.back() != tap_byte)) {
+            return util::Unexpected{PSBTError::SIGHASH_MISMATCH};
+        }
+        for (const auto& [_, sig] : input.m_tap_script_sigs) {
+            if (sig.size() != 65 || sig.back() != tap_byte) return util::Unexpected{PSBTError::SIGHASH_MISMATCH};
+        }
+        for (const auto& [_, sig] : input.partial_sigs) {
+            if (sig.second.back() != ecdsa_byte) return util::Unexpected{PSBTError::SIGHASH_MISMATCH};
+        }
+    } else if (sighash == SIGHASH_DEFAULT) {
         if (!input.m_tap_key_sig.empty() && input.m_tap_key_sig.size() != 64) {
             return util::Unexpected{PSBTError::SIGHASH_MISMATCH};
         }

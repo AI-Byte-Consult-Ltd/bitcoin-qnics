@@ -15,6 +15,7 @@
 #include <script/signingprovider.h>
 #include <uint256.h>
 
+#include <atomic>
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -34,6 +35,15 @@ struct SignatureData;
 struct SignOptions {
     int sighash_type{SIGHASH_DEFAULT};
 };
+
+/** Bitcoin Quantum: true when the next block requires replay-protected
+ *  signatures. Set by validation from the active chain tip; when set, every
+ *  signature created here carries SIGHASH_FORKID and signature checks done
+ *  while signing use SCRIPT_ENABLE_FORKID. */
+extern std::atomic<bool> g_btq_forkid_signing;
+
+/** Script flags to use when verifying signatures produced locally. */
+script_verify_flags BTQSigningVerifyFlags(script_verify_flags flags);
 
 /** Interface for signature creators. */
 class BaseSignatureCreator {
