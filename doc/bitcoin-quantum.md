@@ -31,8 +31,13 @@ Built and covered by tests (`src/test/btq_fork_tests.cpp`,
     tagged hash `BTQ/TapSighash` instead of `TapSighash`;
   - a Bitcoin-signed transaction is invalid on Bitcoin Quantum, a Bitcoin
     Quantum-signed transaction is invalid on Bitcoin.
-- [x] **Clean split**: the fork block must reset the difficulty to the
-      minimum (`powLimit`), which Bitcoin nodes reject.
+- [x] **Clean split and start difficulty**: the fork block needs 1/1000 of
+      Bitcoin's difficulty at block 981 499 (`nBTQForkDifficultyDivisor = 1000`,
+      owner's decision 2026-12-09, so the first blocks are not almost free).
+      Bitcoin nodes reject that nBits. Test networks reset to the minimum.
+      Risk: 1/1000 of Bitcoin's hash power is needed for 10-minute blocks at
+      the start; with less, the first blocks are slow (the target can at most
+      double per block until the adjustment catches up).
 - [x] **Difficulty after the fork**: adjusted every block from the average
       target and the actual time of the last up to 144 post-fork blocks
       (change bounded to 1/2..2x of the window), so the chain recovers quickly

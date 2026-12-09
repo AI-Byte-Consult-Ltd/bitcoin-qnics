@@ -130,6 +130,12 @@ struct Params {
      * adjustment afterwards. std::numeric_limits<int>::max() = never.
      */
     int BTQForkHeight{std::numeric_limits<int>::max()};
+    /**
+     * Fork block difficulty = Bitcoin's difficulty at the block before the fork
+     * divided by this number (target multiplied by it, capped at powLimit).
+     * 0 = reset to the minimum difficulty (powLimit).
+     */
+    int64_t nBTQForkDifficultyDivisor{0};
     /** Number of blocks the post-fork difficulty adjustment averages over. */
     int64_t nBTQDAAWindow{144};
     bool BTQForkActive(int height) const { return height >= BTQForkHeight; }

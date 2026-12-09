@@ -62,8 +62,22 @@ BOOST_AUTO_TEST_CASE(difficulty_reset_and_adjustment)
     const uint32_t btc_bits{0x17027ef1}; // a realistic recent Bitcoin difficulty
     const uint32_t pow_limit_bits{UintToArith256(consensus.powLimit).GetCompact()};
 
-    // Fork block: difficulty resets to the minimum and is not a Bitcoin-valid transition.
+    // Mainnet fork block: 1/1000 of Bitcoin's difficulty (target x1000), and not a
+    // Bitcoin-valid transition.
+    BOOST_CHECK_EQUAL(consensus.nBTQForkDifficultyDivisor, 1000);
     auto blocks = MakeChain(consensus.BTQForkHeight, consensus.nPowTargetSpacing, btc_bits);
+    arith_uint256 btc_target, fork_target;
+    btc_target.SetCompact(btc_bits);
+    fork_target.SetCompact(GetNextWorkRequired(&blocks.back(), nullptr, consensus));
+    BOOST_CHECK(fork_target <= btc_target * 1000);
+    BOOST_CHECK(fork_target > btc_target * 999); // compact rounding only
+    BOOST_CHECK(PermittedDifficultyTransition(consensus, consensus.BTQForkHeight, btc_bits, fork_target.GetCompact()));
+    // Near the minimum difficulty the fork target is capped at powLimit.
+    blocks.back().nBits = 0x1c00ffff;
+    BOOST_CHECK_EQUAL(GetNextWorkRequired(&blocks.back(), nullptr, consensus), pow_limit_bits);
+    blocks.back().nBits = btc_bits;
+    // Divisor 0: reset to the minimum (test networks).
+    consensus.nBTQForkDifficultyDivisor = 0;
     BOOST_CHECK_EQUAL(GetNextWorkRequired(&blocks.back(), nullptr, consensus), pow_limit_bits);
     BOOST_CHECK(PermittedDifficultyTransition(consensus, consensus.BTQForkHeight, btc_bits, pow_limit_bits));
     consensus.BTQForkHeight = std::numeric_limits<int>::max();

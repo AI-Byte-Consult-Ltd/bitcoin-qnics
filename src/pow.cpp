@@ -21,11 +21,22 @@ unsigned int GetBTQNextWorkRequired(const CBlockIndex* pindexLast, const Consens
     assert(params.BTQForkActive(height));
     const arith_uint256 pow_limit{UintToArith256(params.powLimit)};
 
-    // The fork block resets the difficulty to the minimum. Hash power on the
-    // new chain starts at zero, so keeping Bitcoin's difficulty would stall it.
-    // This also makes the fork block invalid for Bitcoin nodes (wrong nBits),
-    // so the two chains split cleanly at the fork height.
-    if (height == params.BTQForkHeight || params.fPowNoRetargeting) return pow_limit.GetCompact();
+    // The fork block lowers the difficulty. Hash power on the new chain starts
+    // near zero, so keeping Bitcoin's difficulty would stall it; starting at
+    // the minimum would let the first blocks be mined almost for free. With
+    // nBTQForkDifficultyDivisor the fork block needs 1/divisor of Bitcoin's
+    // last difficulty (0: the minimum). Either way the fork block is invalid
+    // for Bitcoin nodes (wrong nBits), so the two chains split cleanly.
+    if (params.fPowNoRetargeting) return pow_limit.GetCompact();
+    if (height == params.BTQForkHeight) {
+        if (params.nBTQForkDifficultyDivisor <= 0) return pow_limit.GetCompact();
+        arith_uint256 target;
+        target.SetCompact(pindexLast->nBits);
+        // Multiply in steps that cannot overflow: anything above powLimit is capped.
+        if (target > pow_limit / static_cast<uint64_t>(params.nBTQForkDifficultyDivisor)) return pow_limit.GetCompact();
+        target *= static_cast<uint64_t>(params.nBTQForkDifficultyDivisor);
+        return target.GetCompact();
+    }
 
     // Per-block adjustment: average target over the last `window` blocks
     // (only blocks at or above the fork height), scaled by how long those

@@ -128,6 +128,7 @@ public:
         consensus.nPowTargetSpacing = 10 * 60;
         consensus.BTQForkHeight = 981500; // Bitcoin Quantum hard fork (owner's decision 2026-12-08)
         consensus.BTQQuantumHeight = 981500; // ML-DSA-44 witness v2 from the fork block (owner's decision 2026-12-09)
+        consensus.nBTQForkDifficultyDivisor = 1000; // fork block at 1/1000 of Bitcoin's difficulty (owner's decision 2026-12-09)
         consensus.fPowAllowMinDifficultyBlocks = false;
         consensus.enforce_BIP94 = false;
         consensus.fPowNoRetargeting = false;
