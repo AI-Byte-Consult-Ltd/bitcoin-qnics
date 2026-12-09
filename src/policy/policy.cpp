@@ -193,6 +193,15 @@ static bool CheckSigopsBIP54(const CTransaction& tx, const CCoinsViewCache& inpu
     return true;
 }
 
+namespace {
+bool IsQuantumOutput(const CScript& script)
+{
+    int version;
+    std::vector<unsigned char> program;
+    return script.IsWitnessProgram(version, program) && version == 2 && program.size() == WITNESS_V2_QUANTUM_SIZE;
+}
+} // namespace
+
 /**
  * Check transaction inputs.
  *
@@ -231,6 +240,11 @@ TxValidationState ValidateInputsStandardness(const CTransaction& tx, const CCoin
         if (whichType == TxoutType::NONSTANDARD) {
             state.Invalid(TxValidationResult::TX_INPUTS_NOT_STANDARD, "bad-txns-nonstandard-inputs", strprintf("input %u script unknown", i));
             return state;
+        } else if (whichType == TxoutType::WITNESS_UNKNOWN && IsQuantumOutput(prev.scriptPubKey)) {
+            // Bitcoin Quantum witness v2 (ML-DSA-44). Its spend is checked by the
+            // script flags: before activation SCRIPT_VERIFY_DISCOURAGE_UPGRADABLE_WITNESS_PROGRAM
+            // refuses it, afterwards SCRIPT_VERIFY_QUANTUM verifies the signature.
+            continue;
         } else if (whichType == TxoutType::WITNESS_UNKNOWN) {
             // WITNESS_UNKNOWN failures are typically also caught with a policy
             // flag in the script interpreter, but it can be helpful to catch

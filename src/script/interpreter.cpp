@@ -5,6 +5,7 @@
 
 #include <script/interpreter.h>
 
+#include <crypto/mldsa44.h>
 #include <crypto/ripemd160.h>
 #include <crypto/sha1.h>
 #include <crypto/sha256.h>
@@ -412,7 +413,8 @@ static bool EvalChecksig(const valtype& sig, const valtype& pubkey, CScript::con
     case SigVersion::TAPSCRIPT:
         return EvalChecksigTapscript(sig, pubkey, execdata, flags, checker, sigversion, serror, success);
     case SigVersion::TAPROOT:
-        // Key path spending in Taproot has no script, so this is unreachable.
+    case SigVersion::QUANTUM:
+        // Key path spending in Taproot and Bitcoin Quantum witness v2 have no script, so this is unreachable.
         break;
     }
     assert(false);
@@ -1426,7 +1428,8 @@ void PrecomputedTransactionData::Init(const T& txTo, std::vector<CTxOut>&& spent
     for (size_t inpos = 0; inpos < txTo.vin.size() && !(uses_bip143_segwit && uses_bip341_taproot); ++inpos) {
         if (!txTo.vin[inpos].scriptWitness.empty()) {
             if (m_spent_outputs_ready && m_spent_outputs[inpos].scriptPubKey.size() == 2 + WITNESS_V1_TAPROOT_SIZE &&
-                m_spent_outputs[inpos].scriptPubKey[0] == OP_1) {
+                (m_spent_outputs[inpos].scriptPubKey[0] == OP_1 || m_spent_outputs[inpos].scriptPubKey[0] == OP_2)) {
+                // Bitcoin Quantum: witness v2 (ML-DSA-44) spends use the BIP341-style sighash too.
                 // Treat every witness-bearing spend with 34-byte scriptPubKey that starts with OP_1 as a Taproot
                 // spend. This only works if spent_outputs was provided as well, but if it wasn't, actual validation
                 // will fail anyway. Note that this branch may trigger for scriptPubKeys that aren't actually segwit
@@ -1507,6 +1510,12 @@ bool SignatureHashSchnorr(uint256& hash_out, ScriptExecutionData& execdata, cons
         // An upgradable public key version (with a size not 32-byte) may
         // request a different key_version with a new sigversion.
         key_version = 0;
+        break;
+    case SigVersion::QUANTUM:
+        // Bitcoin Quantum witness v2 key spend. Distinct spend type, and only
+        // defined with the Bitcoin Quantum tag (forkid).
+        assert(forkid);
+        ext_flag = 2;
         break;
     default:
         assert(false);
@@ -1778,6 +1787,30 @@ bool GenericTransactionSignatureChecker<T>::CheckSchnorrSignature(std::span<cons
 }
 
 template <class T>
+bool GenericTransactionSignatureChecker<T>::CheckQuantumSignature(std::span<const unsigned char> sig, std::span<const unsigned char> pubkey, ScriptExecutionData& execdata, ScriptError* serror) const
+{
+    if (pubkey.size() != mldsa44::PUBLIC_KEY_SIZE) return set_error(serror, SCRIPT_ERR_QUANTUM_PUBKEY_SIZE);
+    if (sig.size() != mldsa44::SIGNATURE_SIZE && sig.size() != mldsa44::SIGNATURE_SIZE + 1) return set_error(serror, SCRIPT_ERR_QUANTUM_SIG_SIZE);
+    // SIGHASH_FORKID is implied for witness v2 and must not be written out,
+    // so that every signature has exactly one valid encoding of its hash type.
+    uint8_t hashtype = SIGHASH_DEFAULT;
+    if (sig.size() == mldsa44::SIGNATURE_SIZE + 1) {
+        hashtype = SpanPopBack(sig);
+        if (hashtype == SIGHASH_DEFAULT || (hashtype & SIGHASH_FORKID)) return set_error(serror, SCRIPT_ERR_QUANTUM_SIG_HASHTYPE);
+    }
+    hashtype |= SIGHASH_FORKID;
+    uint256 sighash;
+    if (!this->txdata) return HandleMissingData(m_mdb);
+    if (!SignatureHashSchnorr(sighash, execdata, *txTo, nIn, hashtype, SigVersion::QUANTUM, *this->txdata, m_mdb, /*forkid=*/true)) {
+        return set_error(serror, SCRIPT_ERR_QUANTUM_SIG_HASHTYPE);
+    }
+    const std::span<const uint8_t, mldsa44::PUBLIC_KEY_SIZE> pk{pubkey.data(), mldsa44::PUBLIC_KEY_SIZE};
+    const std::span<const uint8_t, mldsa44::SIGNATURE_SIZE> sig_fixed{sig.data(), mldsa44::SIGNATURE_SIZE};
+    if (!mldsa44::Verify(pk, std::span<const uint8_t>{sighash.data(), sighash.size()}, sig_fixed)) return set_error(serror, SCRIPT_ERR_QUANTUM_SIG);
+    return true;
+}
+
+template <class T>
 bool GenericTransactionSignatureChecker<T>::CheckLockTime(const CScriptNum& nLockTime) const
 {
     // There are two kinds of nLockTime: lock-by-blockheight
@@ -2032,6 +2065,23 @@ static bool VerifyWitnessProgram(const CScriptWitness& witness, int witversion, 
             }
             return set_success(serror);
         }
+    } else if (witversion == 2 && program.size() == WITNESS_V2_QUANTUM_SIZE && !is_p2sh && (flags & SCRIPT_VERIFY_QUANTUM)) {
+        // Bitcoin Quantum: 32-byte witness v2 program = SHA256(ML-DSA-44 public key).
+        // Witness is exactly [signature, public key]; no annex, no script.
+        if (stack.size() != 2) return set_error(serror, SCRIPT_ERR_WITNESS_PROGRAM_MISMATCH);
+        const valtype& pubkey = stack[1];
+        if (pubkey.size() != mldsa44::PUBLIC_KEY_SIZE) return set_error(serror, SCRIPT_ERR_QUANTUM_PUBKEY_SIZE);
+        uint256 pubkey_hash;
+        CSHA256().Write(pubkey.data(), pubkey.size()).Finalize(pubkey_hash.begin());
+        if (memcmp(pubkey_hash.begin(), program.data(), 32)) {
+            return set_error(serror, SCRIPT_ERR_WITNESS_PROGRAM_MISMATCH);
+        }
+        execdata.m_annex_present = false;
+        execdata.m_annex_init = true;
+        if (!checker.CheckQuantumSignature(stack[0], pubkey, execdata, serror)) {
+            return false; // serror is set
+        }
+        return set_success(serror);
     } else if (!is_p2sh && CScript::IsPayToAnchor(witversion, program)) {
         return true;
     } else {

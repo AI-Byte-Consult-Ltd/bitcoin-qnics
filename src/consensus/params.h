@@ -133,6 +133,13 @@ struct Params {
     /** Number of blocks the post-fork difficulty adjustment averages over. */
     int64_t nBTQDAAWindow{144};
     bool BTQForkActive(int height) const { return height >= BTQForkHeight; }
+    /**
+     * Bitcoin Quantum post-quantum signatures (witness v2, ML-DSA-44).
+     * Kept separate from BTQForkHeight so that it can be moved on its own.
+     * Only active together with the fork itself.
+     */
+    int BTQQuantumHeight{std::numeric_limits<int>::max()};
+    bool BTQQuantumActive(int height) const { return BTQForkActive(height) && height >= BTQQuantumHeight; }
     std::chrono::seconds PowTargetSpacing() const
     {
         return std::chrono::seconds{nPowTargetSpacing};

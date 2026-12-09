@@ -91,6 +91,7 @@ bool CheckTxScripts(const CTransaction& tx, const std::map<COutPoint, CScript>& 
     // Bitcoin Quantum: SCRIPT_ENABLE_FORKID is a hard fork (not a soft fork) and these
     // vectors are Bitcoin signatures; replay protection is covered by btq_fork_tests.
     flags &= ~SCRIPT_ENABLE_FORKID;
+    flags &= ~SCRIPT_VERIFY_QUANTUM;
     for (unsigned int i = 0; i < tx.vin.size() && tx_valid; ++i) {
         const CTxIn input = tx.vin[i];
         const CAmount amount = map_prevout_values.contains(input.prevout) ? map_prevout_values.at(input.prevout) : 0;

@@ -10,6 +10,10 @@ Decisions of the owner (2026-12-08):
 - exchanges are out of scope for now;
 - post-quantum signatures come later as a separate network upgrade.
 
+Decisions of the owner (2026-12-09): post-quantum signatures are the next
+work item and activate **at the fork block 981 500**, through their own
+height parameter so that they can be moved without touching the fork.
+
 ## Status
 
 Built and covered by tests (`src/test/btq_fork_tests.cpp`,
@@ -43,15 +47,49 @@ Built and covered by tests (`src/test/btq_fork_tests.cpp`,
 - [x] Bitcoin block files (magic `f9beb4d9`) can be imported on mainnet with
       `-loadblock`, to get the shared history.
 
+- [x] **Post-quantum outputs (ML-DSA-44, FIPS 204)** from
+      `consensus.BTQQuantumHeight = 981500` (`SCRIPT_VERIFY_QUANTUM`; never
+      before the fork; regtest `-btqquantumheight=<n>`, default the fork
+      height). Covered by `src/test/mldsa44_tests.cpp`,
+      `src/test/btq_quantum_tests.cpp`, `test/functional/feature_btq_quantum.py`.
+  - Library: [mldsa-native](https://github.com/pq-code-package/mldsa-native)
+    v2.1.0, vendored unmodified in `src/crypto/mldsa/` (portable C, its
+    core is formally verified with CBMC; Apache-2.0 / ISC / MIT). No
+    home-made cryptography. Our wrapper `src/crypto/mldsa44.{h,cpp}` is
+    checked against NIST ACVP test vectors (key generation, signing,
+    verification) in `src/test/data/mldsa44_acvp.json`.
+  - Output: witness version 2 with a 32-byte program = `SHA256(public key)`
+    (`OP_2 <32 bytes>`, bech32m address `bc1z...`).
+  - Spend: witness exactly `[signature, public key]`: signature 2420 bytes
+    (hash type DEFAULT) or 2421 (hash type byte appended), public key 1312
+    bytes. About 3.7 KB of witness, ~975 vbytes per input (P2WPKH: ~68).
+  - Message: the BIP341 signature hash with the `BTQ/TapSighash` tag, spend
+    type 4 (`ext_flag = 2`), `SIGHASH_FORKID` implied (writing it, or a 0x00
+    byte, is invalid so each signature has one encoding). ML-DSA-44 context
+    string `BitcoinQuantum/tx/v1`. Hedged signing (fresh randomness).
+  - Before activation such outputs follow Bitcoin's rule for unknown witness
+    versions (spendable by anyone, not relayed). Note: anything already sent to
+    a 32-byte witness v2 program on Bitcoin becomes locked to the key whose
+    SHA256 it is.
+  - RPCs (node, no wallet needed): `createquantumkey ( "seed" )` returns a
+    new key as a 32-byte seed (the secret; it is not stored), its public key
+    and address; `signrawtransactionwithquantumkey "hex" ["seed",...] ( prevtxs "sighashtype" )`
+    signs the inputs that spend this key's outputs and checks every input
+    under Bitcoin Quantum rules.
+
 Not built yet:
 
 - [ ] Own address formats. Addresses and private keys are still Bitcoin's
       formats (`1...`, `3...`, `bc1...`): the same keys own coins on both
       chains and replay protection keeps transactions apart, but a user can
       confuse the two. Changing it needs the Bitcoin test vectors regenerated.
-- [ ] Post-quantum signatures (ML-DSA / FIPS 204 or SLH-DSA / FIPS 205 from an
-      audited library; no home-made cryptography), new output type, wallet
-      support, migration of coins in ECDSA/Schnorr outputs.
+- [ ] Wallet support for quantum keys (descriptors, balance, sending from
+      the wallet), PSBT fields for quantum inputs.
+- [ ] Migration policy for coins still in ECDSA/Schnorr outputs (today they
+      remain spendable with their old keys; users move them with a normal
+      transaction to a quantum address).
+- [ ] Independent security review of the integration. mldsa-native is
+      verified upstream; our consensus glue is covered only by our own tests.
 - [ ] Seed nodes / DNS seeds for the Bitcoin Quantum network.
 - [ ] Renamed binaries, GUI branding, release builds.
 - [ ] Headers-sync anti-DoS bounds for post-fork difficulty (2016-block bounds

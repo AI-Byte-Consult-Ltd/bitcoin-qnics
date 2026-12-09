@@ -159,6 +159,7 @@ public:
         bool fastprune{false};
         bool enforce_bip94{false};
         std::optional<int> btq_fork_height{};
+        std::optional<int> btq_quantum_height{};
     };
 
     struct MainNetOptions {

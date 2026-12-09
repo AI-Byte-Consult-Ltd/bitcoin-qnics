@@ -163,6 +163,12 @@ enum class script_verify_flag_name : uint8_t {
     // Note: unlike the flags above this is a hard fork, not a soft fork.
     SCRIPT_ENABLE_FORKID,
 
+    // Bitcoin Quantum post-quantum outputs (active from BTQQuantumHeight):
+    // a witness v2 program of 32 bytes is SHA256 of an ML-DSA-44 (FIPS 204)
+    // public key and is spent with [signature, public key]. Before activation
+    // such outputs follow the old rule for unknown witness versions.
+    SCRIPT_VERIFY_QUANTUM,
+
     // Constants to point to the highest flag in use. Add new flags above this line.
     //
     SCRIPT_VERIFY_END_MARKER
@@ -221,6 +227,7 @@ enum class SigVersion
     WITNESS_V0 = 1,  //!< Witness v0 (P2WPKH and P2WSH); see BIP 141
     TAPROOT = 2,     //!< Witness v1 with 32-byte program, not BIP16 P2SH-wrapped, key path spending; see BIP 341
     TAPSCRIPT = 3,   //!< Witness v1 with 32-byte program, not BIP16 P2SH-wrapped, script path spending, leaf version 0xc0; see BIP 342
+    QUANTUM = 4,     //!< Bitcoin Quantum: witness v2 with 32-byte program, ML-DSA-44 key spend; see doc/bitcoin-quantum.md
 };
 
 struct ScriptExecutionData
@@ -255,6 +262,8 @@ struct ScriptExecutionData
 inline constexpr size_t WITNESS_V0_SCRIPTHASH_SIZE = 32;
 inline constexpr size_t WITNESS_V0_KEYHASH_SIZE = 20;
 inline constexpr size_t WITNESS_V1_TAPROOT_SIZE = 32;
+/** Bitcoin Quantum: witness v2 program = SHA256(ML-DSA-44 public key). */
+inline constexpr size_t WITNESS_V2_QUANTUM_SIZE = 32;
 
 inline constexpr uint8_t TAPROOT_LEAF_MASK = 0xfe;
 inline constexpr uint8_t TAPROOT_LEAF_TAPSCRIPT = 0xc0;
@@ -298,6 +307,12 @@ public:
     }
 
     virtual bool CheckSchnorrSignature(std::span<const unsigned char> sig, std::span<const unsigned char> pubkey, SigVersion sigversion, ScriptExecutionData& execdata, ScriptError* serror = nullptr, bool forkid = false) const
+    {
+        return false;
+    }
+
+    /** Bitcoin Quantum: check an ML-DSA-44 signature over the witness v2 sighash. */
+    virtual bool CheckQuantumSignature(std::span<const unsigned char> sig, std::span<const unsigned char> pubkey, ScriptExecutionData& execdata, ScriptError* serror = nullptr) const
     {
         return false;
     }
@@ -347,6 +362,7 @@ public:
     GenericTransactionSignatureChecker(const T* txToIn, unsigned int nInIn, const CAmount& amountIn, const PrecomputedTransactionData& txdataIn, MissingDataBehavior mdb) : txTo(txToIn), m_mdb(mdb), nIn(nInIn), amount(amountIn), txdata(&txdataIn) {}
     bool CheckECDSASignature(const std::vector<unsigned char>& scriptSig, const std::vector<unsigned char>& vchPubKey, const CScript& scriptCode, SigVersion sigversion, bool forkid = false) const override;
     bool CheckSchnorrSignature(std::span<const unsigned char> sig, std::span<const unsigned char> pubkey, SigVersion sigversion, ScriptExecutionData& execdata, ScriptError* serror = nullptr, bool forkid = false) const override;
+    bool CheckQuantumSignature(std::span<const unsigned char> sig, std::span<const unsigned char> pubkey, ScriptExecutionData& execdata, ScriptError* serror = nullptr) const override;
     bool CheckLockTime(const CScriptNum& nLockTime) const override;
     bool CheckSequence(const CScriptNum& nSequence) const override;
 };
@@ -370,6 +386,11 @@ public:
     bool CheckSchnorrSignature(std::span<const unsigned char> sig, std::span<const unsigned char> pubkey, SigVersion sigversion, ScriptExecutionData& execdata, ScriptError* serror = nullptr, bool forkid = false) const override
     {
         return m_checker.CheckSchnorrSignature(sig, pubkey, sigversion, execdata, serror, forkid);
+    }
+
+    bool CheckQuantumSignature(std::span<const unsigned char> sig, std::span<const unsigned char> pubkey, ScriptExecutionData& execdata, ScriptError* serror = nullptr) const override
+    {
+        return m_checker.CheckQuantumSignature(sig, pubkey, execdata, serror);
     }
 
     bool CheckLockTime(const CScriptNum& nLockTime) const override

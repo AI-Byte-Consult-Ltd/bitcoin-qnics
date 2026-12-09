@@ -82,6 +82,7 @@ add_executable(test_bitcoin
   pmt_tests.cpp
   pool_tests.cpp
   btq_fork_tests.cpp
+  btq_quantum_tests.cpp
   mldsa44_tests.cpp
   pow_tests.cpp
   prevector_tests.cpp

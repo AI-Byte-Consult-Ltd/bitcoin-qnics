@@ -1129,9 +1129,7 @@ bool MemPoolAccept::PolicyScriptChecks(Workspace& ws)
 
     script_verify_flags scriptVerifyFlags = (m_pool.m_opts.require_standard ? STANDARD_SCRIPT_VERIFY_FLAGS : m_active_chainstate.m_chainman.m_all_consensus_script_flags);
     // Bitcoin Quantum: mempool transactions target the next block.
-    if (m_active_chainstate.m_chainman.GetConsensus().BTQForkActive(m_active_chainstate.m_chain.Height() + 1)) {
-        scriptVerifyFlags |= SCRIPT_ENABLE_FORKID;
-    }
+    scriptVerifyFlags |= BTQScriptFlags(m_active_chainstate.m_chainman.GetConsensus(), m_active_chainstate.m_chain.Height() + 1);
 
     // Check input scripts and signatures.
     // This is done last to help prevent CPU exhaustion denial-of-service attacks.
@@ -1172,9 +1170,7 @@ bool MemPoolAccept::ConsensusScriptChecks(Workspace& ws)
     // transactions into the mempool can be exploited as a DoS attack.
     script_verify_flags currentBlockScriptVerifyFlags{GetBlockScriptFlags(*m_active_chainstate.m_chain.Tip(), m_active_chainstate.m_chainman)};
     // Bitcoin Quantum: at the fork boundary the next block already needs replay protection.
-    if (m_active_chainstate.m_chainman.GetConsensus().BTQForkActive(m_active_chainstate.m_chain.Height() + 1)) {
-        currentBlockScriptVerifyFlags |= SCRIPT_ENABLE_FORKID;
-    }
+    currentBlockScriptVerifyFlags |= BTQScriptFlags(m_active_chainstate.m_chainman.GetConsensus(), m_active_chainstate.m_chain.Height() + 1);
 
     if (!CheckInputsFromMempoolAndCache(tx, state, m_view, m_pool, currentBlockScriptVerifyFlags,
                                         ws.m_precomputed_txdata, m_active_chainstate.CoinsTip(), GetValidationCache())) {
@@ -2326,6 +2322,14 @@ script_verify_flags ChainstateManager::GetAllConsensusScriptFlags(const Consensu
     return flags;
 }
 
+script_verify_flags BTQScriptFlags(const Consensus::Params& params, int height)
+{
+    script_verify_flags flags{};
+    if (params.BTQForkActive(height)) flags |= SCRIPT_ENABLE_FORKID;
+    if (params.BTQQuantumActive(height)) flags |= SCRIPT_VERIFY_QUANTUM;
+    return flags;
+}
+
 script_verify_flags GetBlockScriptFlags(const CBlockIndex& block_index, const ChainstateManager& chainman)
 {
     const Consensus::Params& consensusparams = chainman.GetConsensus();
@@ -2374,7 +2378,7 @@ script_verify_flags GetBlockScriptFlags(const CBlockIndex& block_index, const Ch
     // so it is kept out of the consensus flag sets above (which must only ever
     // tighten rules) and added here by height.
     script_verify_flags result{flags};
-    if (consensusparams.BTQForkActive(block_index.nHeight)) result |= SCRIPT_ENABLE_FORKID;
+    result |= BTQScriptFlags(consensusparams, block_index.nHeight);
     return result;
 }
 
