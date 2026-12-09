@@ -46,9 +46,9 @@ std::vector<CBlockIndex> MakeChain(int count, int64_t spacing, uint32_t bits)
 BOOST_AUTO_TEST_CASE(mainnet_fork_height)
 {
     const auto params = CreateChainParams(*m_node.args, ChainType::MAIN);
-    BOOST_CHECK_EQUAL(params->GetConsensus().BTQForkHeight, 981500);
-    BOOST_CHECK(!params->GetConsensus().BTQForkActive(981499));
-    BOOST_CHECK(params->GetConsensus().BTQForkActive(981500));
+    BOOST_CHECK_EQUAL(params->GetConsensus().BTQForkHeight, 979500);
+    BOOST_CHECK(!params->GetConsensus().BTQForkActive(979499));
+    BOOST_CHECK(params->GetConsensus().BTQForkActive(979500));
     // Test networks are not forked.
     for (const auto chain : {ChainType::TESTNET, ChainType::TESTNET4, ChainType::SIGNET, ChainType::REGTEST}) {
         BOOST_CHECK(!CreateChainParams(*m_node.args, chain)->GetConsensus().BTQForkActive(1'000'000'000));
@@ -64,7 +64,8 @@ BOOST_AUTO_TEST_CASE(difficulty_reset_and_adjustment)
 
     // Mainnet fork block: 1/1000 of Bitcoin's difficulty (target x1000), and not a
     // Bitcoin-valid transition.
-    BOOST_CHECK_EQUAL(consensus.nBTQForkDifficultyDivisor, 1000);
+    BOOST_CHECK_EQUAL(consensus.nBTQForkDifficultyDivisor, 0); // mainnet: minimum (laptop launch)
+    consensus.nBTQForkDifficultyDivisor = 1000;
     auto blocks = MakeChain(consensus.BTQForkHeight, consensus.nPowTargetSpacing, btc_bits);
     arith_uint256 btc_target, fork_target;
     btc_target.SetCompact(btc_bits);
@@ -195,6 +196,28 @@ BOOST_AUTO_TEST_CASE(test_network_params)
     BOOST_CHECK_EQUAL(params->Bech32HRP(), "tq");
     BOOST_CHECK(GetNetworkForMagic(magic) == ChainType::BTQTEST);
     BOOST_CHECK(ChainTypeFromString("btqtest") == ChainType::BTQTEST);
+}
+
+BOOST_AUTO_TEST_CASE(btcsync_uses_bitcoin_network_only)
+{
+    const MessageStartChars btq_magic{0xbf, 0x71, 0xa4, 0xd5};
+    const MessageStartChars btc_magic{0xf9, 0xbe, 0xb4, 0xd9};
+    const auto own{CChainParams::Main({})};
+    BOOST_CHECK(own->NetMessageStart() == btq_magic);
+    BOOST_CHECK(own->MessageStart() == btq_magic);
+    CChainParams::MainNetOptions opts{};
+    opts.bitcoin_network = true;
+    const auto sync{CChainParams::Main(opts)};
+    // P2P speaks Bitcoin's protocol, storage keeps Bitcoin Quantum's magic, so
+    // block files written during -btcsync are read normally afterwards.
+    BOOST_CHECK(sync->NetMessageStart() == btc_magic);
+    BOOST_CHECK(sync->MessageStart() == btq_magic);
+    BOOST_CHECK_EQUAL(sync->GetDefaultPort(), 8333);
+    BOOST_CHECK(!sync->DNSSeeds().empty());
+    BOOST_CHECK(!sync->FixedSeeds().empty());
+    // Consensus is identical.
+    BOOST_CHECK_EQUAL(sync->GetConsensus().BTQForkHeight, own->GetConsensus().BTQForkHeight);
+    BOOST_CHECK(sync->GetConsensus().hashGenesisBlock == own->GetConsensus().hashGenesisBlock);
 }
 
 BOOST_AUTO_TEST_CASE(mainnet_network_identity)

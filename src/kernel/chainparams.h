@@ -87,7 +87,11 @@ public:
     };
 
     const Consensus::Params& GetConsensus() const { return consensus; }
+    //! Magic of this chain's own data (block files, peers.dat, wallets, snapshots).
     const MessageStartChars& MessageStart() const { return pchMessageStart; }
+    //! Magic used on the P2P network. Same as MessageStart() unless a Bitcoin Quantum
+    //! node is set to download Bitcoin's history from the Bitcoin network (-btcsync).
+    const MessageStartChars& NetMessageStart() const { return m_net_message_start ? *m_net_message_start : pchMessageStart; }
     uint16_t GetDefaultPort() const { return nDefaultPort; }
     std::vector<int> GetAvailableSnapshotHeights() const;
 
@@ -164,6 +168,9 @@ public:
 
     struct MainNetOptions {
         DeploymentOptions dep_opts{};
+        //! Bitcoin Quantum: talk to the Bitcoin P2P network (magic, port, seeds)
+        //! to download the shared history before the fork. Storage is unchanged.
+        bool bitcoin_network{false};
     };
 
     struct TestNetOptions {
@@ -188,6 +195,7 @@ protected:
 
     Consensus::Params consensus;
     MessageStartChars pchMessageStart;
+    std::optional<MessageStartChars> m_net_message_start;
     uint16_t nDefaultPort;
     uint64_t nPruneAfterHeight;
     uint64_t m_assumed_blockchain_size;

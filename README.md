@@ -6,8 +6,8 @@ AI Byte Consult Ltd. It is **not affiliated with, endorsed by, or part of the
 Bitcoin Core project**. The original MIT licence and copyright notices are kept
 unchanged (see [COPYING](COPYING)).
 
-Status (honest): Bitcoin Quantum shares Bitcoin's history up to block 981 499
-and splits at block **981 500** with two-way replay protection, a difficulty
+Status (honest): Bitcoin Quantum shares Bitcoin's history up to block 979 499
+and splits at block **979 500** with two-way replay protection, a difficulty
 reset and a per-block difficulty adjustment, on its own network (magic bytes,
 ports, data directory). Post-quantum ML-DSA-44 (FIPS 204) outputs (segwit v2)
 are enforced from the same block, with RPCs to create keys and sign; wallet

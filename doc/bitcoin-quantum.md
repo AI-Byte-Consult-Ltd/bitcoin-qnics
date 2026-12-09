@@ -5,7 +5,7 @@ with the Bitcoin Core project.
 
 Decisions of the owner (2026-12-08):
 - fork from Bitcoin's history (not a new genesis): the chain is shared up to
-  block 981 499, Bitcoin Quantum rules apply from block **981 500**, so every
+  block 979 499, Bitcoin Quantum rules apply from block **979 500**, so every
   Bitcoin balance at that height also exists on Bitcoin Quantum;
 - exchanges are out of scope for now;
 - post-quantum signatures come later as a separate network upgrade.
@@ -19,7 +19,7 @@ height parameter so that they can be moved without touching the fork.
 Built and covered by tests (`src/test/btq_fork_tests.cpp`,
 `test/functional/feature_btq_fork.py`):
 
-- [x] **Fork height** `consensus.BTQForkHeight = 981500` on mainnet. Test
+- [x] **Fork height** `consensus.BTQForkHeight = 979500` on mainnet (was 981500 until 2026-12-09). Test
       networks are not forked; regtest takes `-btqforkheight=<n>`.
 - [x] **Two-way replay protection** from the fork height
       (`SCRIPT_ENABLE_FORKID`). Every signature must carry
@@ -32,7 +32,7 @@ Built and covered by tests (`src/test/btq_fork_tests.cpp`,
   - a Bitcoin-signed transaction is invalid on Bitcoin Quantum, a Bitcoin
     Quantum-signed transaction is invalid on Bitcoin.
 - [x] **Clean split and start difficulty**: the fork block needs 1/1000 of
-      Bitcoin's difficulty at block 981 499 (`nBTQForkDifficultyDivisor = 1000`,
+      Bitcoin's difficulty (`nBTQForkDifficultyDivisor`; was 1000, now 0 = minimum for the laptop launch,
       owner's decision 2026-12-09, so the first blocks are not almost free).
       Bitcoin nodes reject that nBits. Test networks reset to the minimum.
       Risk: 1/1000 of Bitcoin's hash power is needed for 10-minute blocks at
@@ -53,7 +53,7 @@ Built and covered by tests (`src/test/btq_fork_tests.cpp`,
       `-loadblock`, to get the shared history.
 
 - [x] **Post-quantum outputs (ML-DSA-44, FIPS 204)** from
-      `consensus.BTQQuantumHeight = 981500` (`SCRIPT_VERIFY_QUANTUM`; never
+      `consensus.BTQQuantumHeight = 979500` (`SCRIPT_VERIFY_QUANTUM`; never
       before the fork; regtest `-btqquantumheight=<n>`, default the fork
       height). Covered by `src/test/mldsa44_tests.cpp`,
       `src/test/btq_quantum_tests.cpp`, `test/functional/feature_btq_quantum.py`.
@@ -89,6 +89,15 @@ Built and covered by tests (`src/test/btq_fork_tests.cpp`,
       addresses `tq1...`. Coins have no value. Windows package scripts and a
       Russian guide: `contrib/btq-windows/`.
 
+- [x] **Launch on one laptop (owner's decision 2026-12-09 evening):** the
+      fork moved to the already mined Bitcoin block **979 500** (balances as of
+      979 499), quantum signatures from the same block, fork block at the
+      minimum difficulty so one CPU can mine it. `-btcsync` makes the node
+      download the shared history straight from the Bitcoin P2P network
+      (Bitcoin magic, port 8333, Bitcoin seeds); its data on disk stays Bitcoin
+      Quantum's. After the history is in, restart without `-btcsync` and with
+      `-connect=0` to mine alone.
+
 Not built yet:
 
 - [ ] Own address formats. Addresses and private keys are still Bitcoin's
@@ -109,12 +118,13 @@ Not built yet:
 
 ## Launch procedure (mainnet)
 
-1. Run a normal Bitcoin Core node until Bitcoin block 981 499 exists. Its
+0. Simplest: `bitcoind -btcsync` until block 979 499 is in, then restart without it.
+1. Or run a normal Bitcoin Core node until Bitcoin block 979 499 exists. Its
    block files must not be XOR-obfuscated: start it with `-blocksxor=0`
    from an empty blocks directory (Bitcoin Core 28+ obfuscates by default).
 2. Start `bitcoind` (Bitcoin Quantum build) with
    `-loadblock=<bitcoin datadir>/blocks/blk*.dat` for each file to import
-   the shared history up to block 981 499.
-3. Mine block 981 500 with this build (difficulty resets to the minimum).
+   the shared history up to block 979 499.
+3. Mine block 979 500 with this build (minimum difficulty).
 4. Connect Bitcoin Quantum nodes to each other with `-addnode` / `-connect`
    on port 8433 until seed nodes exist.
