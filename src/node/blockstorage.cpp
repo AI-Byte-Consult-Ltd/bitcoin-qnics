@@ -1210,7 +1210,13 @@ static auto InitBlocksdirXorKey(const BlockManager::Options& opts)
         xor_key_file >> obfuscation;
     } else {
         // Create initial or missing xor key file
+#if defined(__MINGW32__) && !defined(_UCRT)
+        // msvcrt (older mingw-w64 runtime) does not support the "x" mode flag and
+        // fails to open the file; the exists() check above already covers it.
+        AutoFile xor_key_file{fsbridge::fopen(xor_key_path, "wb")};
+#else
         AutoFile xor_key_file{fsbridge::fopen(xor_key_path, "wbx")};
+#endif
         xor_key_file << obfuscation;
         if (xor_key_file.fclose() != 0) {
             throw std::runtime_error{strprintf("Error closing XOR key file %s: %s",
