@@ -92,6 +92,9 @@ public:
     //! Magic used on the P2P network. Same as MessageStart() unless a Bitcoin Quantum
     //! node is set to download Bitcoin's history from the Bitcoin network (-btcsync).
     const MessageStartChars& NetMessageStart() const { return m_net_message_start ? *m_net_message_start : pchMessageStart; }
+    //! -btcsync: this node only downloads the shared history before the fork from
+    //! its peers; their blocks from the fork height on are ignored, not punished.
+    bool HistorySyncOnly() const { return m_history_sync_only; }
     uint16_t GetDefaultPort() const { return nDefaultPort; }
     std::vector<int> GetAvailableSnapshotHeights() const;
 
@@ -164,6 +167,8 @@ public:
         bool enforce_bip94{false};
         std::optional<int> btq_fork_height{};
         std::optional<int> btq_quantum_height{};
+        //! Test of -btcsync behaviour on regtest (no change of network magic).
+        bool history_sync_only{false};
     };
 
     struct MainNetOptions {
@@ -196,6 +201,7 @@ protected:
     Consensus::Params consensus;
     MessageStartChars pchMessageStart;
     std::optional<MessageStartChars> m_net_message_start;
+    bool m_history_sync_only{false};
     uint16_t nDefaultPort;
     uint64_t nPruneAfterHeight;
     uint64_t m_assumed_blockchain_size;

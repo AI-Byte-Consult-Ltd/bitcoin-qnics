@@ -120,6 +120,7 @@ void ReadRegTestArgs(const ArgsManager& args, CChainParams::RegTestOptions& opti
 {
     if (auto value = args.GetBoolArg("-fastprune")) options.fastprune = *value;
     if (HasTestOption(args, "bip94")) options.enforce_bip94 = true;
+    options.history_sync_only = args.GetBoolArg("-btcsync", false);
     if (const auto value{args.GetIntArg("-btqforkheight")}) {
         if (*value < 1 || *value >= std::numeric_limits<int>::max()) {
             throw std::runtime_error(strprintf("Invalid height value (%d) for -btqforkheight.", *value));
