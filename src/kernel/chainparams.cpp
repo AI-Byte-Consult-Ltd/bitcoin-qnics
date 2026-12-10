@@ -179,8 +179,9 @@ public:
         vSeeds.clear();
         if (opts.bitcoin_network) {
             // -btcsync: download the shared history from Bitcoin nodes. After the
-            // fork height their blocks are invalid here and they are disconnected.
+            // fork height their blocks are ignored (net_processing, HistorySyncOnly()).
             m_net_message_start = MessageStartChars{0xf9, 0xbe, 0xb4, 0xd9};
+            m_history_sync_only = true;
             nDefaultPort = 8333;
             vSeeds.emplace_back("dnsseed.bluematt.me.");
             vSeeds.emplace_back("seed.bitcoin.jonasschnelli.ch.");
@@ -712,6 +713,7 @@ public:
         consensus.fPowAllowMinDifficultyBlocks = true;
         consensus.enforce_BIP94 = opts.enforce_bip94;
         if (opts.btq_fork_height) consensus.BTQForkHeight = *opts.btq_fork_height;
+        m_history_sync_only = opts.history_sync_only;
         // Quantum signatures default to the fork height on regtest.
         consensus.BTQQuantumHeight = opts.btq_quantum_height.value_or(consensus.BTQForkHeight);
         consensus.fPowNoRetargeting = true;

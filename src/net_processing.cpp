@@ -731,6 +731,11 @@ private:
      * @param[in]   headers   The headers received. Note that this may be modified within ProcessHeadersMessage.
      * @param[in]   via_compact_block   Whether this header came in via compact block handling.
     */
+    /** Bitcoin Quantum -btcsync: keep only the headers below the fork height (the node downloads
+     *  Bitcoin's history up to the block before the fork; Bitcoin's own later blocks are not
+     *  ours). Returns false when nothing is left to process. Peers are not punished for them. */
+    bool TrimBTCSyncHeaders(CNode& pfrom, Peer& peer, std::vector<CBlockHeader>& headers)
+        EXCLUSIVE_LOCKS_REQUIRED(g_msgproc_mutex, !cs_main);
     void ProcessHeadersMessage(CNode& pfrom, Peer& peer,
                                std::vector<CBlockHeader>&& headers,
                                bool via_compact_block)
@@ -3215,6 +3220,23 @@ void PeerManagerImpl::UpdatePeerStateForReceivedHeaders(CNode& pfrom,
     }
 }
 
+bool PeerManagerImpl::TrimBTCSyncHeaders(CNode& pfrom, Peer& peer, std::vector<CBlockHeader>& headers)
+{
+    if (headers.empty() || !m_chainparams.HistorySyncOnly()) return !headers.empty();
+    const int fork_height{m_chainparams.GetConsensus().BTQForkHeight};
+    LOCK(cs_main);
+    const CBlockIndex* prev{m_chainman.m_blockman.LookupBlockIndex(headers[0].hashPrevBlock)};
+    if (!prev || prev->nHeight + int(headers.size()) < fork_height) return true;
+    headers.resize(std::max(0, fork_height - 1 - prev->nHeight));
+    if (!headers.empty()) return true;
+    // The peer is past the fork, so it has every Bitcoin block we still need.
+    if (const CBlockIndex* last{prev->GetAncestor(fork_height - 1)}) {
+        UpdateBlockAvailability(pfrom.GetId(), last->GetBlockHash());
+    }
+    peer.m_last_getheaders_timestamp = {};
+    return false;
+}
+
 void PeerManagerImpl::ProcessHeadersMessage(CNode& pfrom, Peer& peer,
                                             std::vector<CBlockHeader>&& headers,
                                             bool via_compact_block)
@@ -3237,6 +3259,9 @@ void PeerManagerImpl::ProcessHeadersMessage(CNode& pfrom, Peer& peer,
         peer.m_last_getheaders_timestamp = {};
         return;
     }
+
+    if (!TrimBTCSyncHeaders(pfrom, peer, headers)) return;
+    nCount = headers.size();
 
     // Before we do any processing, make sure these pass basic sanity checks.
     // We'll rely on headers having valid proof-of-work further down, as an
@@ -3282,6 +3307,9 @@ void PeerManagerImpl::ProcessHeadersMessage(CNode& pfrom, Peer& peer,
 
         have_headers_sync = !!peer.m_headers_sync;
     }
+
+    // Headers released by a low-work headers sync can reach past the fork too.
+    if (!TrimBTCSyncHeaders(pfrom, peer, headers)) return;
 
     // Do these headers connect to something in our block index?
     const CBlockIndex *chain_start_header{WITH_LOCK(::cs_main, return m_chainman.m_blockman.LookupBlockIndex(headers[0].hashPrevBlock))};
@@ -4832,6 +4860,10 @@ void PeerManagerImpl::ProcessMessage(Peer& peer, CNode& pfrom, const std::string
             if (!m_chainman.IsInitialBlockDownload()) {
                 MaybeSendGetHeaders(pfrom, GetLocator(m_chainman.m_best_header), peer);
             }
+            return;
+        } else if (m_chainparams.HistorySyncOnly() &&
+                   prev_block->nHeight + 1 >= m_chainparams.GetConsensus().BTQForkHeight) {
+            // -btcsync: Bitcoin's blocks from the fork height on are not ours; ignore without punishing.
             return;
         } else if (prev_block->nChainWork + GetBlockProof(cmpctblock.header) < GetAntiDoSWorkThreshold()) {
             // If we get a low-work header in a compact block, we can ignore it.
