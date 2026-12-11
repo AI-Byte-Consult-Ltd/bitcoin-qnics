@@ -59,13 +59,34 @@ proxy on the server; never expose the node's RPC port.
 explorer as a separate process and checks every page, the JSON API, quantum and
 P2WPKH balances against `scantxoutset`, and that new blocks are picked up.
 
+`test/functional/feature_btq_addr_index.py` builds the address index from a
+regtest `dumptxoutset` file, compares every balance with `scantxoutset` and the
+total with `gettxoutsetinfo`, then checks that the explorer answers from the
+index (`"source": "index"`) after more blocks are mined.
+
+## Full address index
+
+Without an index, the first lookup of an address runs `scantxoutset` (~2 minutes
+on mainnet). For a public server, build the index once from the UTXO set at the
+fork parent, before any BTQ block arrives:
+
+    bitcoin-cli dumptxoutset /data/utxo-979499.dat latest
+    python3 btq_utxo_index.py --dump /data/utxo-979499.dat --out data/addrindex.sqlite \
+        --base-height 979499 --base-hash <hash of block 979499>
+    python3 btq_explorer.py --datadir ... --addr-index data/addrindex.sqlite
+
+The explorer then shows balance = index total at block 979 499 + BTQ changes it
+indexed since. On mainnet (11.12.2026) the index holds 57 235 182 addresses and
+its total equals `gettxoutsetinfo` to the satoshi. Coins without an address
+(bare P2PK, bare multisig, non-standard scripts) are not indexed, as with
+`scantxoutset addr(...)`. Legacy `1…`/`3…` addresses use mainnet version bytes.
+
 ## Limits of v1
 
 - No mempool page.
 - Pre-fork transaction history is not indexed.
-- Balances come from scans, so the first lookup of an address takes ~2 minutes.
-  For a public server the next step is a full address → UTXO index built once
-  from the UTXO set at block 979 499.
+- Without `--addr-index`, balances come from scans, so the first lookup of an
+  address takes ~2 minutes.
 
 NICS AI ECOSYSTEM powered by AI Byte Consult Ltd · Bitcoin Quantum is an independent fork, not affiliated with Bitcoin Core
 

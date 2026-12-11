@@ -319,6 +319,7 @@ BASE_SCRIPTS = [
     'feature_btq_quantum.py',
     'feature_btq_webwallet.py',
     'feature_btq_explorer.py',
+    'feature_btq_addr_index.py',
     'feature_btq_relay.py',
     'feature_btq_btcsync.py',
     'feature_reindex_init.py',

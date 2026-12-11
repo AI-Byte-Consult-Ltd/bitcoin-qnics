@@ -415,9 +415,46 @@ def addr_link(a, typ=None):
     return f'<span class="muted">{esc(typ or "no address")}</span>'
 
 
+class AddrIndex:
+    """Full address -> balance table built from a UTXO snapshot by btq_utxo_index.py."""
+
+    def __init__(self, path):
+        self.path = path
+        con = self.connect()
+        meta = dict(con.execute("SELECT k, v FROM meta").fetchall())
+        con.close()
+        if meta.get("complete") != "1":
+            raise ValueError(f"address index {path} is not complete")
+        self.height = int(meta["base_height"])
+        self.addresses = int(meta["addresses"])
+        self.built_at = int(meta["built_at"])
+
+    def connect(self):
+        return sqlite3.connect(f"file:{quote(self.path)}?mode=ro", uri=True, timeout=30)
+
+    def get(self, addr):
+        con = self.connect()
+        try:
+            r = con.execute("SELECT total, utxos FROM addr WHERE address=?", (addr,)).fetchone()
+        finally:
+            con.close()
+        return {"total": r[0] if r else 0, "utxos": r[1] if r else 0,
+                "height": self.height, "scanned_at": self.built_at}
+
+
 class App:
-    def __init__(self, rpc, dbpath, indexer, scanner):
+    def __init__(self, rpc, dbpath, indexer, scanner, addr_index=None):
         self.rpc, self.dbpath, self.indexer, self.scanner = rpc, dbpath, indexer, scanner
+        self.addr_index = addr_index
+
+    def balance_base(self, con, addr):
+        """(source, row): the full address index if loaded, else a cached scantxoutset."""
+        if self.addr_index is not None:
+            return "index", self.addr_index.get(addr)
+        scan = con.execute("SELECT * FROM addr_scan WHERE address=?", (addr,)).fetchone()
+        if scan is None or time.time() - scan["scanned_at"] > SCAN_MAX_AGE:
+            self.scanner.request(addr)
+        return "scan", scan
 
     def page(self, title, body, refresh=None):
         meta = f'<meta http-equiv="refresh" content="{refresh}">' if refresh else ""
@@ -445,7 +482,7 @@ class App:
 <div class="stat">BTQ blocks<b>{nblocks}</b></div>
 <div class="stat">BTQ transactions<b>{ntx}</b></div>
 <div class="stat">Difficulty<b>{esc(f'{diff:g}' if diff is not None else '-')}</b></div>
-</div><p class="muted">Indexer: {esc(self.indexer.status)}. Bitcoin Quantum forked from Bitcoin at block {FORK_HEIGHT - 1:,}; every
+</div><p class="muted">Indexer: {esc(self.indexer.status)}.{(' Address index: ' + format(self.addr_index.addresses, ',') + ' addresses at block ' + str(self.addr_index.height) + '.') if self.addr_index else ''} Bitcoin Quantum forked from Bitcoin at block {FORK_HEIGHT - 1:,}; every
 Bitcoin balance at that block exists 1:1 on BTQ. The first BTQ block is {FORK_HEIGHT:,}{(' (parent ' + esc(first['prev']) + ')') if first else ''}.</p></div>"""
         trs = "".join(
             f"<tr><td><a href='/block/{r['height']}'>{r['height']}</a></td><td>{ts(r['time'])}</td>"
@@ -531,11 +568,8 @@ Bitcoin balance at that block exists 1:1 on BTQ. The first BTQ block is {FORK_HE
         kind, desc = info
         if kind != "p2pkh" and kind != "p2sh":
             addr = addr.lower()
-        scan = con.execute("SELECT * FROM addr_scan WHERE address=?", (addr,)).fetchone()
-        tip = self.indexer.tip or 0
-        if scan is None or time.time() - scan["scanned_at"] > SCAN_MAX_AGE:
-            self.scanner.request(addr)
-        pos = self.scanner.position(addr)
+        source, scan = self.balance_base(con, addr)
+        pos = self.scanner.position(addr) if source == "scan" else None
         rows = con.execute("SELECT a.txid, a.height, a.delta, b.time FROM addr_tx a LEFT JOIN blocks b ON b.height=a.height "
                            "WHERE a.address=? ORDER BY a.height DESC LIMIT 500", (addr,)).fetchall()
         refresh = None
@@ -543,8 +577,12 @@ Bitcoin balance at that block exists 1:1 on BTQ. The first BTQ block is {FORK_HE
             later = con.execute("SELECT COALESCE(SUM(delta),0) FROM addr_tx WHERE address=? AND height>?",
                                 (addr, scan["height"])).fetchone()[0]
             bal = f"<b style='font-size:22px'>{fmt(scan['total'] + later)}</b>"
-            note = (f"Unspent outputs scanned at block {scan['height']} ({ts(scan['scanned_at'])}), "
-                    f"plus BTQ blocks indexed since. Includes coins held at the fork (1:1 with Bitcoin at block {FORK_HEIGHT - 1}).")
+            if source == "index":
+                note = (f"Full address index at block {scan['height']} plus BTQ blocks since. "
+                        f"Includes coins held at the fork (1:1 with Bitcoin at block {FORK_HEIGHT - 1}).")
+            else:
+                note = (f"Unspent outputs scanned at block {scan['height']} ({ts(scan['scanned_at'])}), "
+                        f"plus BTQ blocks indexed since. Includes coins held at the fork (1:1 with Bitcoin at block {FORK_HEIGHT - 1}).")
             if pos is not None:
                 note += " A fresh scan is running."
         else:
@@ -562,7 +600,7 @@ Bitcoin balance at that block exists 1:1 on BTQ. The first BTQ block is {FORK_HE
 <tr><td>Address</td><td class="mono">{esc(addr)}</td></tr>
 <tr><td>Type</td><td>{esc(desc)}</td></tr>
 <tr><td>Balance</td><td>{bal}<div class="muted">{esc(note)}</div></td></tr>
-<tr><td>Unspent outputs</td><td>{esc(scan['utxos']) if scan is not None else '-'}</td></tr></table></div>
+<tr><td>Unspent outputs{(' at block ' + str(scan['height'])) if source == 'index' else ''}</td><td>{esc(scan['utxos']) if scan is not None else '-'}</td></tr></table></div>
 <div class="card"><h2>BTQ transactions (since block {FORK_HEIGHT})</h2>
 <table><tr><th>Transaction</th><th>Block</th><th>Time</th><th class="num">Change</th></tr>{trs}</table>
 <p class="muted">Transactions from before the fork are Bitcoin history and are not listed in v1.</p></div>"""
@@ -590,6 +628,8 @@ Bitcoin balance at that block exists 1:1 on BTQ. The first BTQ block is {FORK_HE
         parts = path.strip("/").split("/")
         if parts[1:] == ["status"]:
             return {"tip": self.indexer.tip, "indexer": self.indexer.status,
+                    "address_index": ({"height": self.addr_index.height, "addresses": self.addr_index.addresses}
+                                      if self.addr_index else None),
                     "blocks": con.execute("SELECT COUNT(*) FROM blocks").fetchone()[0]}
         if len(parts) == 3 and parts[1] == "address":
             a = parts[2]
@@ -598,14 +638,13 @@ Bitcoin balance at that block exists 1:1 on BTQ. The first BTQ block is {FORK_HE
                 return {"error": "invalid address"}
             if info[0] not in ("p2pkh", "p2sh"):
                 a = a.lower()
-            scan = con.execute("SELECT * FROM addr_scan WHERE address=?", (a,)).fetchone()
+            source, scan = self.balance_base(con, a)
             if scan is None:
-                self.scanner.request(a)
                 return {"address": a, "status": "scanning"}
             later = con.execute("SELECT COALESCE(SUM(delta),0) FROM addr_tx WHERE address=? AND height>?",
                                 (a, scan["height"])).fetchone()[0]
             return {"address": a, "type": info[0], "balance_sat": scan["total"] + later,
-                    "scanned_height": scan["height"], "scanned_at": scan["scanned_at"]}
+                    "scanned_height": scan["height"], "scanned_at": scan["scanned_at"], "source": source}
         return None
 
 
@@ -680,6 +719,8 @@ def main():
     ap.add_argument("--db", default=os.path.join(here, "data", "btq-explorer.sqlite"))
     ap.add_argument("--fork-height", type=int, default=FORK_HEIGHT, help="first BTQ block (test chains only)")
     ap.add_argument("--hrp", default=HRP, help="bech32 address prefix (test chains only)")
+    ap.add_argument("--addr-index", default=os.path.join(here, "data", "addrindex.sqlite"),
+                    help="full address index from btq_utxo_index.py (used if the file exists)")
     args = ap.parse_args()
     FORK_HEIGHT, HRP = args.fork_height, args.hrp
 
@@ -703,7 +744,11 @@ def main():
     scanner = Scanner(rpc, args.db, log)
     indexer.start()
     scanner.start()
-    app = App(rpc, args.db, indexer, scanner)
+    addr_index = None
+    if args.addr_index and os.path.exists(args.addr_index):
+        addr_index = AddrIndex(args.addr_index)
+        log(f"address index: {addr_index.addresses:,} addresses at block {addr_index.height}")
+    app = App(rpc, args.db, indexer, scanner, addr_index)
     srv = ThreadingHTTPServer((args.bind, args.port), make_handler(app, log))
     log(f"{FULL_NAME} on http://{args.bind}:{args.port}/  (node {args.rpcurl}, db {args.db})")
     try:
