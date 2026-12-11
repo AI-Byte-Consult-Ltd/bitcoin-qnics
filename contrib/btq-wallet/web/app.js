@@ -87,6 +87,26 @@
     'основная сеть': 'mainnet',
     'сеть ': 'network ',
     'Кошелёк закрыт ': 'Wallet locked ',
+    'Перенести BTQ со старого адреса Bitcoin': 'Move BTQ from an old Bitcoin address',
+    'У каждого, у кого были биткоины на блоке 979 499, столько же BTQ на тех же адресах. Введите ключ этого адреса (WIF: 5…, K…, L…) или сид-фразу Bitcoin-кошелька (12 или 24 слова). Кошелёк найдёт BTQ и перенесёт их на ваш квантовый адрес. Ключ не покидает это устройство, биткоины в сети Bitcoin не двигаются.': 'Everyone who held bitcoin at block 979 499 has the same amount of BTQ on the same addresses. Enter the key of that address (WIF: 5…, K…, L…) or the seed phrase of the Bitcoin wallet (12 or 24 words). The wallet finds the BTQ and moves them to your quantum address. The key never leaves this device; your bitcoin on the Bitcoin network does not move.',
+    'Ключ WIF или сид-фраза Bitcoin': 'WIF key or Bitcoin seed phrase',
+    'Дополнительная фраза к сид-фразе (если была, обычно пусто)': 'Seed phrase passphrase (if you used one, usually empty)',
+    'Найти монеты': 'Find coins',
+    'Перенести на мой квантовый адрес': 'Move to my quantum address',
+    'Вычисляю ключи…': 'Deriving keys…',
+    'Ищу монеты по всем адресам, это занимает около 2 минут…': 'Searching all coins of these addresses, this takes about 2 minutes…',
+    'На этих адресах BTQ не найдено.': 'No BTQ found on these addresses.',
+    'Найдено: ': 'Found: ',
+    ' BTQ на ': ' BTQ on ',
+    ' адресах': ' addresses',
+    'Ещё не созрело (награды майнинга): ': 'Not mature yet (mining rewards): ',
+    'Перенос: ': 'Move: ',
+    ' BTQ, комиссия ': ' BTQ, fee ',
+    'Перенесено. Номер перевода:\n': 'Moved. Transaction id:\n',
+    'Не похоже ни на ключ WIF, ни на сид-фразу из 12–24 слов': 'This is neither a WIF key nor a 12–24 word seed phrase',
+    'Ключ WIF повреждён: не сходится контрольная сумма': 'The WIF key is damaged: the checksum does not match',
+    'Это ключ другой сети': 'This key is for another network',
+    'В сид-фразе ошибка: не сходится контрольная сумма': 'The seed phrase contains an error: the checksum does not match',
   };
   const saved = localStorage.getItem('btq-lang');
   const lang = saved || ((navigator.language || '').toLowerCase().startsWith('ru') ? 'ru' : 'en');
@@ -209,6 +229,7 @@
     afterPw = then; screen('setpw'); $('pw1').focus();
   }
   function lockWallet() {
+    legacyReset();
     seed = null; pubkey = null; address = null; pending = null;
     $('unlockPw').value = ''; msg('unlockMsg', ''); screen('unlock');
   }
@@ -397,6 +418,136 @@
   }
   $('forget').onclick = forgetWallet;
   $('unlockForget').onclick = forgetWallet;
+  // ---- Moving BTQ from old Bitcoin addresses (secp256k1 in WebAssembly) ----
+  const sha256 = async (b) => new Uint8Array(await crypto.subtle.digest('SHA-256', b));
+  const cat = (...a) => { const o = new Uint8Array(a.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of a) { o.set(x, i); i += x.length; } return o; };
+  async function hmac512(key, data) {
+    const k = await crypto.subtle.importKey('raw', key, { name: 'HMAC', hash: 'SHA-512' }, false, ['sign']);
+    return new Uint8Array(await crypto.subtle.sign('HMAC', k, data));
+  }
+  const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+  async function b58check(s) {
+    let n = 0n;
+    for (const c of s) { const i = B58.indexOf(c); if (i < 0) return null; n = n * 58n + BigInt(i); }
+    let h = n.toString(16); if (h.length % 2) h = '0' + h;
+    const raw = cat(new Uint8Array(s.length - s.replace(/^1+/, '').length), h === '00' ? new Uint8Array(0) : unhex(h));
+    if (raw.length < 5) return null;
+    const body = raw.slice(0, -4), chk = (await sha256(await sha256(body))).slice(0, 4);
+    if (chk.some((x, i) => x !== raw[raw.length - 4 + i])) throw new Error(L('Ключ WIF повреждён: не сходится контрольная сумма'));
+    return body;
+  }
+  function secpSet(ptr, bytes) { mem().set(bytes, ptr); }
+  function secpOut() { return mem().slice(ml.secp_out_ptr(), ml.secp_out_ptr() + ml.secp_out_len()); }
+  function pubOf(priv, compressed) {
+    secpSet(ml.secp_key_ptr(), priv);
+    const ok = ml.secp_pubkey(compressed ? 1 : 0);
+    const out = secpOut(); ml.secp_wipe();
+    if (!ok) throw new Error('secp256k1');
+    return out;
+  }
+  async function bip32Child(k, c, index) {
+    const hard = index >= 0x80000000;
+    const ser = new Uint8Array([index >>> 24, (index >>> 16) & 255, (index >>> 8) & 255, index & 255]);
+    const data = hard ? cat(new Uint8Array([0]), k, ser) : cat(pubOf(k, true), ser);
+    const I = await hmac512(c, data);
+    secpSet(ml.secp_key_ptr(), k); secpSet(ml.secp_msg_ptr(), I.slice(0, 32));
+    if (!ml.secp_tweak_add()) throw new Error('BIP32');
+    const child = mem().slice(ml.secp_key_ptr(), ml.secp_key_ptr() + 32); ml.secp_wipe();
+    return [child, I.slice(32)];
+  }
+  // Keys to look at: [{priv, compressed, types}] from a WIF key or a BIP39 seed phrase.
+  async function legacyKeys(text, pass) {
+    const t = text.trim();
+    const test = info.chain !== 'main';
+    if (/^[1-9A-HJ-NP-Za-km-z]{50,53}$/.test(t)) {
+      const b = await b58check(t);
+      if (!b || (b[0] !== 0x80 && b[0] !== 0xef)) throw new Error(L('Не похоже ни на ключ WIF, ни на сид-фразу из 12–24 слов'));
+      if ((b[0] === 0xef) !== test) throw new Error(L('Это ключ другой сети'));
+      const compressed = b.length === 34 && b[33] === 1;
+      if (b.length !== 33 && !compressed) throw new Error(L('Не похоже ни на ключ WIF, ни на сид-фразу из 12–24 слов'));
+      return [{ priv: b.slice(1, 33), compressed, types: compressed ? ['p2pkh', 'p2wpkh', 'p2sh-p2wpkh', 'p2tr'] : ['p2pkh'] }];
+    }
+    const words = t.normalize('NFKD').toLowerCase().split(/\s+/);
+    if (![12, 15, 18, 21, 24].includes(words.length)) throw new Error(L('Не похоже ни на ключ WIF, ни на сид-фразу из 12–24 слов'));
+    let bits = '';
+    for (const w of words) { const i = WORDS.indexOf(w); if (i < 0) throw new Error(L('Неизвестное слово: ') + w); bits += i.toString(2).padStart(11, '0'); }
+    const ent = bits.length * 32 / 33, entropy = new Uint8Array(ent / 8);
+    for (let i = 0; i < entropy.length; i++) entropy[i] = parseInt(bits.slice(i * 8, i * 8 + 8), 2);
+    const cs = (await sha256(entropy))[0].toString(2).padStart(8, '0').slice(0, bits.length - ent);
+    if (cs !== bits.slice(ent)) throw new Error(L('В сид-фразе ошибка: не сходится контрольная сумма'));
+    const pw = await crypto.subtle.importKey('raw', new TextEncoder().encode(words.join(' ')), 'PBKDF2', false, ['deriveBits']);
+    const seed = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-512', iterations: 2048,
+      salt: new TextEncoder().encode('mnemonic' + (pass || '').normalize('NFKD')) }, pw, 512));
+    const I = await hmac512(new TextEncoder().encode('Bitcoin seed'), seed);
+    const H = 0x80000000, coin = test ? 1 : 0, GAP = 20, keys = [];
+    for (const [purpose, type] of [[44, 'p2pkh'], [49, 'p2sh-p2wpkh'], [84, 'p2wpkh'], [86, 'p2tr']]) {
+      let [k, c] = [I.slice(0, 32), I.slice(32)];
+      for (const i of [purpose + H, coin + H, 0 + H]) [k, c] = await bip32Child(k, c, i);
+      for (const chain of [0, 1]) {
+        const [ck, cc] = await bip32Child(k, c, chain);
+        for (let i = 0; i < GAP; i++) keys.push({ priv: (await bip32Child(ck, cc, i))[0], compressed: true, types: [type] });
+      }
+    }
+    return keys;
+  }
+  let legacy = null;  // {inputs, keys by address, prep}
+  function legacyReset() {
+    if (legacy) for (const k of legacy.keys.values()) k.priv.fill(0);
+    legacy = null; show('legacyConfirm', false);
+  }
+  $('legacyScan').onclick = async () => {
+    legacyReset(); msg('legacyMsg', ''); msg('legacyResult', L('Вычисляю ключи…'));
+    $('legacyScan').disabled = true;
+    try {
+      const list = await legacyKeys($('legacyKey').value, $('legacyPass').value);
+      const pubs = list.map((k) => hex(pubOf(k.priv, k.compressed)));
+      const a = await api('legacy/addresses', { pubkeys: pubs });
+      const keys = new Map();
+      list.forEach((k, i) => { for (const t of k.types) { const ad = a.addresses[i][t]; if (ad) keys.set(ad, { priv: k.priv, pubkey: pubs[i], type: t, taptweak: a.addresses[i].taptweak }); } });
+      msg('legacyResult', L('Ищу монеты по всем адресам, это занимает около 2 минут…'));
+      const scan = await api('legacy/scan', { addresses: [...keys.keys()] });
+      const mature = scan.coins.filter((c) => c.mature);
+      if (!scan.coins.length) { msg('legacyResult', L('На этих адресах BTQ не найдено.')); for (const k of keys.values()) k.priv.fill(0); return; }
+      const nAddr = new Set(scan.coins.map((c) => c.address)).size;
+      let text = L('Найдено: ') + scan.spendable + L(' BTQ на ') + nAddr + L(' адресах');
+      if (scan.immature_sats > 0) text += '\n' + L('Ещё не созрело (награды майнинга): ') + scan.immature + ' BTQ';
+      const inputs = mature.map((c) => ({ txid: c.txid, vout: c.vout, pubkey: keys.get(c.address).pubkey, type: keys.get(c.address).type, address: c.address }));
+      legacy = { keys, inputs };
+      if (inputs.length) {
+        const prep = await api('legacy/prepare', { to: address, inputs: inputs.map(({ address: _, ...x }) => x) });
+        legacy.prep = prep;
+        text += '\n\n' + L('Перенос: ') + prep.amount + L(' BTQ, комиссия ') + prep.fee + ' BTQ\n→ ' + address;
+        show('legacyConfirm', true);
+      }
+      msg('legacyResult', text);
+    } catch (e) { legacyReset(); msg('legacyResult', ''); msg('legacyMsg', e.message, 'bad'); }
+    $('legacyScan').disabled = false;
+  };
+  $('legacyCancel').onclick = () => { legacyReset(); msg('legacyResult', ''); };
+  $('legacyMove').onclick = async () => {
+    if (!legacy || !legacy.prep) return;
+    $('legacyMove').disabled = true;
+    try {
+      const sigs = legacy.prep.sighashes.map((h, i) => {
+        const k = legacy.keys.get(legacy.inputs[i].address);
+        secpSet(ml.secp_key_ptr(), k.priv); secpSet(ml.secp_msg_ptr(), unhex(h.sighash));
+        let ok;
+        if (h.scheme === 'schnorr') {
+          secpSet(ml.secp_out_ptr(), unhex(k.taptweak)); secpSet(ml.secp_aux_ptr(), crypto.getRandomValues(new Uint8Array(32)));
+          ok = ml.secp_schnorr_sign_tweaked();
+        } else ok = ml.secp_ecdsa_sign();
+        const sig = secpOut(); ml.secp_wipe();
+        if (!ok) throw new Error(L('Подпись не удалась'));
+        return hex(sig) + h.hashtype.toString(16).padStart(2, '0');
+      });
+      const r = await api('legacy/send', { tx: legacy.prep.tx, inputs: legacy.inputs.map(({ address: _, ...x }) => x), signatures: sigs });
+      legacyReset(); $('legacyKey').value = ''; $('legacyPass').value = ''; msg('legacyResult', '');
+      msg('legacyMsg', L('Перенесено. Номер перевода:\n') + r.txid, 'ok');
+      await refresh();
+    } catch (e) { msg('legacyMsg', e.message, 'bad'); }
+    $('legacyMove').disabled = false;
+  };
+
   setInterval(() => { if (address && document.visibilityState === 'visible') refresh(); }, 30000);
   start();
 })();

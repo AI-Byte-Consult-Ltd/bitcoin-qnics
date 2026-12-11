@@ -23,9 +23,13 @@
 #include <policy/policy.h>
 #include <primitives/block.h>
 #include <primitives/transaction.h>
+#include <pubkey.h>
+#include <rpc/request.h>
 #include <rpc/server.h>
 #include <script/interpreter.h>
 #include <script/quantum.h>
+#include <script/script.h>
+#include <script/solver.h>
 #include <sync.h>
 #include <txmempool.h>
 #include <uint256.h>
@@ -485,6 +489,309 @@ bool HandleSend(NodeContext& node, HTTPRequest* req)
     return Reply(req, HTTP_OK, obj);
 }
 
+// --- Moving coins from old (pre-quantum) addresses ----------------------------
+//
+// The browser derives secp256k1 keys from an old Bitcoin key or seed phrase and
+// never sends them. It sends public keys; the node returns their addresses, finds
+// their coins, builds one transaction that moves everything to a bc1z address,
+// returns the signature hashes (with SIGHASH_FORKID), and finally assembles the
+// signatures the browser made into scriptSig / witness and broadcasts.
+
+enum class LegacyType { P2PKH, P2WPKH, P2SH_P2WPKH, P2TR };
+
+const char* LegacyTypeName(LegacyType t)
+{
+    switch (t) {
+    case LegacyType::P2PKH: return "p2pkh";
+    case LegacyType::P2WPKH: return "p2wpkh";
+    case LegacyType::P2SH_P2WPKH: return "p2sh-p2wpkh";
+    case LegacyType::P2TR: return "p2tr";
+    }
+    return "?";
+}
+
+//! Output script of `pubkey` for type `t`; nullopt if the key cannot have that type.
+std::optional<CScript> LegacyScript(const CPubKey& pubkey, LegacyType t)
+{
+    if (!pubkey.IsFullyValid()) return std::nullopt;
+    switch (t) {
+    case LegacyType::P2PKH: return GetScriptForDestination(PKHash(pubkey));
+    case LegacyType::P2WPKH:
+        if (!pubkey.IsCompressed()) return std::nullopt;
+        return GetScriptForDestination(WitnessV0KeyHash(pubkey));
+    case LegacyType::P2SH_P2WPKH:
+        if (!pubkey.IsCompressed()) return std::nullopt;
+        return GetScriptForDestination(ScriptHash(GetScriptForDestination(WitnessV0KeyHash(pubkey))));
+    case LegacyType::P2TR: {
+        if (!pubkey.IsCompressed()) return std::nullopt;
+        const auto tweaked{XOnlyPubKey{pubkey}.CreateTapTweak(nullptr)};
+        if (!tweaked) return std::nullopt;
+        return GetScriptForDestination(WitnessV1Taproot{tweaked->first});
+    }
+    }
+    return std::nullopt;
+}
+
+std::optional<CPubKey> ParsePubKey(const UniValue& v)
+{
+    if (!v.isStr() || !IsHex(v.get_str())) return std::nullopt;
+    const auto bytes{ParseHex(v.get_str())};
+    CPubKey pk{bytes};
+    if (!pk.IsFullyValid()) return std::nullopt;
+    return pk;
+}
+
+std::optional<LegacyType> ParseLegacyType(const UniValue& v)
+{
+    if (!v.isStr()) return std::nullopt;
+    for (LegacyType t : {LegacyType::P2PKH, LegacyType::P2WPKH, LegacyType::P2SH_P2WPKH, LegacyType::P2TR}) {
+        if (v.get_str() == LegacyTypeName(t)) return t;
+    }
+    return std::nullopt;
+}
+
+bool HandleLegacyAddresses(NodeContext& node, HTTPRequest* req)
+{
+    const auto body{JsonBody(req)};
+    if (!body) return false;
+    const UniValue& keys{body->find_value("pubkeys")};
+    if (!keys.isArray() || keys.size() > 1000) return Error(req, HTTP_BAD_REQUEST, "pubkeys (array of up to 1000 hex keys) expected");
+    UniValue out{UniValue::VARR};
+    for (size_t i = 0; i < keys.size(); ++i) {
+        const auto pk{ParsePubKey(keys[i])};
+        if (!pk) return Error(req, HTTP_BAD_REQUEST, "Invalid public key");
+        UniValue obj{UniValue::VOBJ};
+        for (LegacyType t : {LegacyType::P2PKH, LegacyType::P2WPKH, LegacyType::P2SH_P2WPKH, LegacyType::P2TR}) {
+            const auto script{LegacyScript(*pk, t)};
+            CTxDestination dest;
+            if (script && ExtractDestination(*script, dest)) obj.pushKV(LegacyTypeName(t), EncodeDestination(dest));
+        }
+        if (pk->IsCompressed()) obj.pushKV("taptweak", HexStr(XOnlyPubKey{*pk}.ComputeTapTweakHash(nullptr)));
+        out.push_back(std::move(obj));
+    }
+    UniValue obj{UniValue::VOBJ};
+    obj.pushKV("addresses", std::move(out));
+    return Reply(req, HTTP_OK, obj);
+}
+
+//! Coins of up to 500 old addresses: one pass over the UTXO set (scantxoutset).
+bool HandleLegacyScan(NodeContext& node, HTTPRequest* req)
+{
+    const auto body{JsonBody(req)};
+    if (!body) return false;
+    const UniValue& addrs{body->find_value("addresses")};
+    if (!addrs.isArray() || addrs.empty() || addrs.size() > 500) return Error(req, HTTP_BAD_REQUEST, "addresses (array of 1..500) expected");
+    UniValue descs{UniValue::VARR};
+    for (size_t i = 0; i < addrs.size(); ++i) {
+        std::string error;
+        if (!addrs[i].isStr() || !IsValidDestination(DecodeDestination(addrs[i].get_str(), error))) return Error(req, HTTP_BAD_REQUEST, "Invalid address");
+        descs.push_back("addr(" + addrs[i].get_str() + ")");
+    }
+    JSONRPCRequest rpc;
+    rpc.context = &node;
+    rpc.strMethod = "scantxoutset";
+    rpc.params = UniValue{UniValue::VARR};
+    rpc.params.push_back("start");
+    rpc.params.push_back(std::move(descs));
+    UniValue res;
+    try {
+        res = tableRPC.execute(rpc);
+    } catch (const UniValue& e) {
+        return Error(req, HTTP_SERVICE_UNAVAILABLE, e.find_value("message").isStr() ? e.find_value("message").get_str() : "Scan failed");
+    }
+    const int tip{res.find_value("height").getInt<int>()};
+    UniValue coins{UniValue::VARR};
+    CAmount spendable{0}, immature{0};
+    for (const UniValue& u : res.find_value("unspents").getValues()) {
+        const bool coinbase{u.find_value("coinbase").get_bool()};
+        const int height{u.find_value("height").getInt<int>()};
+        const CAmount sats{AmountFromValue(u.find_value("amount"))};
+        const bool mature{!coinbase || tip + 1 - height >= COINBASE_MATURITY};
+        CTxDestination dest;
+        const auto spk{ParseHex(u.find_value("scriptPubKey").get_str())};
+        ExtractDestination(CScript(spk.begin(), spk.end()), dest);
+        UniValue c{UniValue::VOBJ};
+        c.pushKV("txid", u.find_value("txid").get_str());
+        c.pushKV("vout", u.find_value("vout").getInt<int>());
+        c.pushKV("address", EncodeDestination(dest));
+        c.pushKV("sats", sats);
+        c.pushKV("amount", Btq(sats));
+        c.pushKV("height", height);
+        c.pushKV("mature", mature);
+        (mature ? spendable : immature) += sats;
+        coins.push_back(std::move(c));
+    }
+    UniValue obj{UniValue::VOBJ};
+    obj.pushKV("height", tip);
+    obj.pushKV("coins", std::move(coins));
+    obj.pushKV("spendable_sats", spendable);
+    obj.pushKV("spendable", Btq(spendable));
+    obj.pushKV("immature_sats", immature);
+    obj.pushKV("immature", Btq(immature));
+    return Reply(req, HTTP_OK, obj);
+}
+
+struct LegacyInput {
+    COutPoint outpoint;
+    CTxOut txout;
+    CPubKey pubkey;
+    LegacyType type;
+};
+
+//! Reads [{txid, vout, pubkey, type}], checks each coin is unspent and belongs to that key and type.
+bool ReadLegacyInputs(NodeContext& node, HTTPRequest* req, const UniValue& arr, std::vector<LegacyInput>& out)
+{
+    if (!arr.isArray() || arr.empty() || arr.size() > 500) return Error(req, HTTP_BAD_REQUEST, "inputs (array of 1..500) expected");
+    LOCK(::cs_main);
+    ChainstateManager& chainman{*node.chainman};
+    CCoinsViewCache& view{chainman.ActiveChainstate().CoinsTip()};
+    const int tip{chainman.ActiveChain().Height()};
+    for (size_t i = 0; i < arr.size(); ++i) {
+        const UniValue& in{arr[i]};
+        if (!in.isObject() || !in.find_value("txid").isStr() || !in.find_value("vout").isNum()) return Error(req, HTTP_BAD_REQUEST, "input: txid and vout expected");
+        const auto txid{Txid::FromHex(in.find_value("txid").get_str())};
+        if (!txid) return Error(req, HTTP_BAD_REQUEST, "input: bad txid");
+        const COutPoint op{*txid, (uint32_t)in.find_value("vout").getInt<int>()};
+        const auto pk{ParsePubKey(in.find_value("pubkey"))};
+        const auto type{ParseLegacyType(in.find_value("type"))};
+        if (!pk || !type) return Error(req, HTTP_BAD_REQUEST, "input: pubkey and type expected");
+        const auto coin{view.GetCoin(op)};
+        if (!coin) return Error(req, HTTP_BAD_REQUEST, "Coin already spent or unknown: " + op.ToString());
+        if (coin->IsCoinBase() && tip + 1 - (int)coin->nHeight < COINBASE_MATURITY) return Error(req, HTTP_BAD_REQUEST, "Mining reward not mature yet: " + op.ToString());
+        if (node.mempool && node.mempool->isSpent(op)) return Error(req, HTTP_BAD_REQUEST, "Coin is already being spent: " + op.ToString());
+        const auto script{LegacyScript(*pk, *type)};
+        if (!script || *script != coin->out.scriptPubKey) return Error(req, HTTP_BAD_REQUEST, "Coin does not belong to this key: " + op.ToString());
+        out.push_back({op, coin->out, *pk, *type});
+    }
+    return true;
+}
+
+//! Fills scriptSig / witness of input i from a signature (with its hash type byte).
+void PutLegacySig(CMutableTransaction& tx, size_t i, const LegacyInput& in, const std::vector<unsigned char>& sig)
+{
+    const std::vector<unsigned char> pk(in.pubkey.begin(), in.pubkey.end());
+    tx.vin[i].scriptSig = CScript{};
+    tx.vin[i].scriptWitness = CScriptWitness{};
+    switch (in.type) {
+    case LegacyType::P2PKH: tx.vin[i].scriptSig = CScript{} << sig << pk; break;
+    case LegacyType::P2WPKH: tx.vin[i].scriptWitness = CScriptWitness{{sig, pk}}; break;
+    case LegacyType::P2SH_P2WPKH: {
+        const CScript redeem{GetScriptForDestination(WitnessV0KeyHash(in.pubkey))};
+        tx.vin[i].scriptSig = CScript{} << std::vector<unsigned char>(redeem.begin(), redeem.end());
+        tx.vin[i].scriptWitness = CScriptWitness{{sig, pk}};
+        break;
+    }
+    case LegacyType::P2TR: tx.vin[i].scriptWitness = CScriptWitness{{sig}}; break;
+    }
+}
+
+bool HandleLegacyPrepare(NodeContext& node, HTTPRequest* req)
+{
+    const auto body{JsonBody(req)};
+    if (!body) return false;
+    const UniValue& to{body->find_value("to")};
+    if (!to.isStr()) return Error(req, HTTP_BAD_REQUEST, "to expected");
+    const auto to_script{QuantumScriptOfAddress(req, to.get_str())};  // moving is only to a quantum address
+    if (!to_script) return false;
+    std::vector<LegacyInput> ins;
+    if (!ReadLegacyInputs(node, req, body->find_value("inputs"), ins)) return false;
+    CFeeRate fee_rate{DefaultFeeRate(node)};
+    if (const UniValue& r{body->find_value("feerate")}; r.isNum()) {
+        const int64_t sat_vb{r.getInt<int64_t>()};
+        if (sat_vb < 1 || sat_vb > 1000) return Error(req, HTTP_BAD_REQUEST, "feerate must be 1..1000 sat/vB");
+        fee_rate = std::max(fee_rate, CFeeRate{sat_vb * 1000});
+    }
+    CMutableTransaction tx;
+    tx.version = 2;
+    tx.nLockTime = WITH_LOCK(::cs_main, return node.chainman->ActiveChain().Height());
+    CAmount in_sum{0};
+    std::vector<CTxOut> spent;
+    for (const auto& in : ins) {
+        tx.vin.emplace_back(in.outpoint, CScript{}, CTxIn::MAX_SEQUENCE_NONFINAL);
+        spent.push_back(in.txout);
+        in_sum += in.txout.nValue;
+    }
+    tx.vout.emplace_back(0, *to_script);
+    CMutableTransaction trial{tx};
+    for (size_t i = 0; i < ins.size(); ++i) {
+        PutLegacySig(trial, i, ins[i], std::vector<unsigned char>(ins[i].type == LegacyType::P2TR ? 65 : 73));
+    }
+    const CAmount fee{fee_rate.GetFee(GetVirtualTransactionSize(CTransaction{trial}))};
+    const CAmount value{in_sum - fee};
+    if (value < 1000) return Error(req, HTTP_BAD_REQUEST, "Balance too small to pay the fee");
+    tx.vout[0].nValue = value;
+
+    PrecomputedTransactionData txdata;
+    txdata.Init(tx, std::vector<CTxOut>{spent}, /*force=*/true);
+    UniValue sighashes{UniValue::VARR};
+    for (size_t i = 0; i < ins.size(); ++i) {
+        UniValue h{UniValue::VOBJ};
+        uint256 sighash;
+        if (ins[i].type == LegacyType::P2TR) {
+            ScriptExecutionData execdata;
+            execdata.m_annex_init = true;
+            execdata.m_annex_present = false;
+            if (!SignatureHashSchnorr(sighash, execdata, tx, i, SIGHASH_DEFAULT | SIGHASH_FORKID, SigVersion::TAPROOT, txdata, MissingDataBehavior::FAIL, /*forkid=*/true)) {
+                return Error(req, HTTP_INTERNAL_SERVER_ERROR, "Cannot compute signature hash");
+            }
+            h.pushKV("scheme", "schnorr");
+            h.pushKV("hashtype", SIGHASH_DEFAULT | SIGHASH_FORKID);
+        } else {
+            const int hashtype{SIGHASH_ALL | SIGHASH_FORKID};
+            const bool witness{ins[i].type != LegacyType::P2PKH};
+            const CScript code{witness ? GetScriptForDestination(PKHash(ins[i].pubkey)) : ins[i].txout.scriptPubKey};
+            sighash = SignatureHash(code, tx, i, BTQForkIdHashType(hashtype), ins[i].txout.nValue,
+                                    witness ? SigVersion::WITNESS_V0 : SigVersion::BASE, &txdata);
+            h.pushKV("scheme", "ecdsa");
+            h.pushKV("hashtype", hashtype);
+        }
+        h.pushKV("sighash", HexStr(sighash));
+        h.pushKV("type", LegacyTypeName(ins[i].type));
+        sighashes.push_back(std::move(h));
+    }
+    UniValue obj{UniValue::VOBJ};
+    obj.pushKV("tx", EncodeHexTx(CTransaction{tx}));
+    obj.pushKV("sighashes", std::move(sighashes));
+    obj.pushKV("to", to.get_str());
+    obj.pushKV("amount_sats", value);
+    obj.pushKV("amount", Btq(value));
+    obj.pushKV("fee_sats", fee);
+    obj.pushKV("fee", Btq(fee));
+    obj.pushKV("inputs", (int)ins.size());
+    return Reply(req, HTTP_OK, obj);
+}
+
+bool HandleLegacySend(NodeContext& node, HTTPRequest* req)
+{
+    const auto body{JsonBody(req)};
+    if (!body) return false;
+    const UniValue& tx_hex{body->find_value("tx")};
+    const UniValue& sigs{body->find_value("signatures")};
+    if (!tx_hex.isStr() || !sigs.isArray()) return Error(req, HTTP_BAD_REQUEST, "tx, inputs and signatures expected");
+    CMutableTransaction mtx;
+    if (!DecodeHexTx(mtx, tx_hex.get_str(), /*try_no_witness=*/true, /*try_witness=*/false)) return Error(req, HTTP_BAD_REQUEST, "Bad transaction");
+    std::vector<LegacyInput> ins;
+    if (!ReadLegacyInputs(node, req, body->find_value("inputs"), ins)) return false;
+    if (ins.size() != mtx.vin.size() || sigs.size() != mtx.vin.size()) return Error(req, HTTP_BAD_REQUEST, "One input description and one signature per input expected");
+    for (size_t i = 0; i < ins.size(); ++i) {
+        if (mtx.vin[i].prevout != ins[i].outpoint) return Error(req, HTTP_BAD_REQUEST, "Inputs do not match the transaction");
+        if (!sigs[i].isStr() || !IsHex(sigs[i].get_str())) return Error(req, HTTP_BAD_REQUEST, "Signature must be hex");
+        const auto sig{ParseHex(sigs[i].get_str())};
+        if (sig.empty() || sig.size() > 73) return Error(req, HTTP_BAD_REQUEST, "Bad signature size");
+        PutLegacySig(mtx, i, ins[i], sig);
+    }
+    const CTransactionRef tx{MakeTransactionRef(std::move(mtx))};
+    std::string err_string;
+    const auto err{node::BroadcastTransaction(node, tx, err_string, /*max_tx_fee=*/0, node::DEFAULT_MAX_RAW_TX_FEE_RATE,
+                                              node::TxBroadcast::MEMPOOL_AND_BROADCAST_TO_ALL, /*wait_callback=*/true)};
+    if (err != node::TransactionError::OK) {
+        return Error(req, HTTP_BAD_REQUEST, "Rejected: " + (err_string.empty() ? std::string{"transaction error"} : err_string));
+    }
+    UniValue obj{UniValue::VOBJ};
+    obj.pushKV("txid", tx->GetHash().GetHex());
+    return Reply(req, HTTP_OK, obj);
+}
+
 bool Handle(const std::any& context, HTTPRequest* req, const std::string& path_in)
 {
     const std::string path{path_in.substr(0, path_in.find('?'))};
@@ -500,6 +807,10 @@ bool Handle(const std::any& context, HTTPRequest* req, const std::string& path_i
         if (path == "api/balance") return HandleBalance(*node, req);
         if (path == "api/prepare") return HandlePrepare(*node, req);
         if (path == "api/send") return HandleSend(*node, req);
+        if (path == "api/legacy/addresses") return HandleLegacyAddresses(*node, req);
+        if (path == "api/legacy/scan") return HandleLegacyScan(*node, req);
+        if (path == "api/legacy/prepare") return HandleLegacyPrepare(*node, req);
+        if (path == "api/legacy/send") return HandleLegacySend(*node, req);
     } catch (const std::exception& e) {
         return Error(req, HTTP_BAD_REQUEST, e.what());
     }
