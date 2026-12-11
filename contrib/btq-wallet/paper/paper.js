@@ -95,7 +95,7 @@
 
   // Page 1: the square to cut out and fold (side A, printed side).
   let clipN = 0;
-  function sheetSVG(t, key) {
+  function sheetSVG(t, key, oneSheet) {
     const svg = el('svg', { viewBox: '0 0 210 297', width: '210mm', height: '297mm', class: 'page' });
     const g = el('g', { transform: 'translate(5 5) scale(200)' }, svg);
     el('rect', { x: 0, y: 0, width: 1, height: 1, fill: t.color }, g);
@@ -137,19 +137,69 @@
     // footer
     const f = el('g', { transform: 'translate(5 212)' }, svg);
     const ft = (x, y, s, size, extra) => { const e = el('text', Object.assign({ x, y, 'font-size': size, 'font-family': 'Arial, sans-serif', fill: '#222' }, extra || {}), f); e.textContent = s; return e; };
-    ft(0, 6, 'Bitcoin Quantum · оригами-кошелёк «' + t.name + '»', 6, { 'font-weight': 'bold' });
-    ft(0, 15, '1. Печатайте в масштабе 100 % (без «по размеру страницы»). Отрезок ниже должен быть ровно 50 мм.', 3.6);
-    el('line', { x1: 0, y1: 19, x2: 50, y2: 19, stroke: '#000', 'stroke-width': 0.6 }, f);
-    ft(0, 27, '2. Вырежьте квадрат по сплошной линии. Это лист со стороной 200 мм.', 3.6);
-    el('line', { x1: 0, y1: 33, x2: 18, y2: 33, stroke: '#555', 'stroke-width': 0.4, 'stroke-dasharray': '2.4 1.6' }, f);
-    ft(21, 34.2, 'сгиб «долиной» (складка внутрь, к вам)', 3.4);
-    el('line', { x1: 100, y1: 33, x2: 118, y2: 33, stroke: '#555', 'stroke-width': 0.4, 'stroke-dasharray': '2.4 1 0.4 1' }, f);
-    ft(121, 34.2, 'сгиб «горой» (складка от вас)', 3.4);
-    ft(0, 43, '3. Сложите по схеме на втором листе. Секретные слова окажутся внутри, QR-код адреса снаружи.', 3.6);
-    ft(0, 52, '4. Перед тем как дарить: отправьте BTQ на адрес с QR-кода и проверьте баланс.', 3.6);
-    ft(0, 61, 'Кто развернёт фигурку и прочитает 24 слова, тот распоряжается монетами. Храните сухо, сделайте вторую копию слов.', 3.4, { fill: '#c00' });
-    ft(0, 75, 'Сделано в кошельке Bitcoin Quantum · ключ создан на этом компьютере и никуда не отправлялся', 3, { fill: '#777' });
+    if (oneSheet) {
+      ft(0, 4.5, 'BTQ оригами-кошелёк «' + t.name + '» · печать 100 %, отрезок = 50 мм:', 3.4, { 'font-weight': 'bold' });
+      el('line', { x1: 140, y1: 3.4, x2: 190, y2: 3.4, stroke: '#000', 'stroke-width': 0.5 }, f);
+      ft(0, 9.5, 'Вырежьте квадрат и сложите по схеме. Пунктир = «долина» (к себе), штрих-точка = «гора» (от себя). Секрет внутри, QR снаружи.', 2.8);
+      const n = t.steps.length + 1, cols = Math.ceil(n / 2), cw = 200 / cols;
+      drawFrames(f, t, 0, 12, cols, cw, 36, Math.min(cw - 5, 27), 2.1);
+      ft(0, 85.5, 'Кто прочитает 24 слова внутри, тот распоряжается монетами. Храните сухо, сделайте вторую копию слов.', 2.6, { fill: '#c00' });
+    } else {
+      ft(0, 6, 'Bitcoin Quantum · оригами-кошелёк «' + t.name + '»', 6, { 'font-weight': 'bold' });
+      ft(0, 15, '1. Печатайте в масштабе 100 % (без «по размеру страницы»). Отрезок ниже должен быть ровно 50 мм.', 3.6);
+      el('line', { x1: 0, y1: 19, x2: 50, y2: 19, stroke: '#000', 'stroke-width': 0.6 }, f);
+      ft(0, 27, '2. Вырежьте квадрат по сплошной линии. Это лист со стороной 200 мм.', 3.6);
+      el('line', { x1: 0, y1: 33, x2: 18, y2: 33, stroke: '#555', 'stroke-width': 0.4, 'stroke-dasharray': '2.4 1.6' }, f);
+      ft(21, 34.2, 'сгиб «долиной» (складка внутрь, к вам)', 3.4);
+      el('line', { x1: 100, y1: 33, x2: 118, y2: 33, stroke: '#555', 'stroke-width': 0.4, 'stroke-dasharray': '2.4 1 0.4 1' }, f);
+      ft(121, 34.2, 'сгиб «горой» (складка от вас)', 3.4);
+      ft(0, 43, '3. Сложите по схеме на втором листе. Секретные слова окажутся внутри, QR-код адреса снаружи.', 3.6);
+      ft(0, 52, '4. Перед тем как дарить: отправьте BTQ на адрес с QR-кода и проверьте баланс.', 3.6);
+      ft(0, 61, 'Кто развернёт фигурку и прочитает 24 слова, тот распоряжается монетами. Храните сухо, сделайте вторую копию слов.', 3.4, { fill: '#c00' });
+      ft(0, 75, 'Сделано в кошельке Bitcoin Quantum · ключ создан на этом компьютере и никуда не отправлялся', 3, { fill: '#777' });
+    }
     return svg;
+  }
+
+  // Folding diagrams: the state before each fold with the fold line, then the result.
+  function drawFrames(svg, t, x0, y0, cols, cw, ch, box, fsz) {
+    const frames = [];
+    t.steps.forEach((s, i) => {
+      if (s.line) frames.push({ state: t.steps[i - 1] || null, line: s.line, dir: s.dir, label: s.label });
+      else frames.push({ state: s, label: s.label });
+    });
+    frames.push({ state: t.steps[t.steps.length - 1], label: 'Готово! QR-код на спинке.' });
+    const maxc = Math.floor(cw / (fsz * 0.52));
+    frames.forEach((fr, i) => {
+      const cx = x0 + (i % cols) * cw, cy = y0 + Math.floor(i / cols) * ch;
+      const g = el('g', { transform: `translate(${cx} ${cy})` }, svg);
+      const text = (i + 1) + '. ' + fr.label;
+      const lab = el('text', { x: 0, y: fsz * 1.2, 'font-size': fsz, 'font-family': 'Arial, sans-serif', fill: '#222' }, g);
+      if (text.length > maxc) {
+        const cut = text.lastIndexOf(' ', maxc);
+        lab.textContent = text.slice(0, cut);
+        const l2 = el('text', { x: fsz, y: fsz * 2.45, 'font-size': fsz, 'font-family': 'Arial, sans-serif', fill: '#222' }, g);
+        l2.textContent = text.slice(cut + 1);
+      } else lab.textContent = text;
+      const top = fsz * 3;
+      const polys = fr.state ? fr.state.polys : [{ p: [[0, 0], [1, 0], [1, 1], [0, 1]], a: true }];
+      let bx0 = 1e9, by0 = 1e9, bx1 = -1e9, by1 = -1e9;
+      for (const p of polys) for (const v of p.p) { bx0 = Math.min(bx0, v[0]); by0 = Math.min(by0, v[1]); bx1 = Math.max(bx1, v[0]); by1 = Math.max(by1, v[1]); }
+      const sc = box / Math.max(bx1 - bx0, by1 - by0, 0.3);
+      const ox = 2 + (box - (bx1 - bx0) * sc) / 2, oy = top + (box - (by1 - by0) * sc) / 2;
+      const P = (v) => [(ox + (v[0] - bx0) * sc).toFixed(2), (oy + (by1 - v[1]) * sc).toFixed(2)];
+      const sw = box / 160;
+      for (const p of polys) el('polygon', { points: p.p.map((v) => P(v).join(',')).join(' '), fill: p.a ? t.color : '#fff', stroke: '#333', 'stroke-width': sw, 'stroke-linejoin': 'round' }, g);
+      if (fr.line) {
+        const [a, b] = fr.line; const d = [b[0] - a[0], b[1] - a[1]];
+        const A = P([a[0] - d[0] * 5, a[1] - d[1] * 5]), B = P([a[0] + d[0] * 6, a[1] + d[1] * 6]);
+        const cid = 'fc' + (++clipN); const cp = el('clipPath', { id: cid }, g); el('rect', { x: 0, y: top - 1, width: box + 4, height: box + 2 }, cp);
+        const u = box / 16;
+        el('line', { x1: A[0], y1: A[1], x2: B[0], y2: B[1], stroke: '#d00', 'stroke-width': sw * 1.8, 'clip-path': `url(#${cid})`,
+          'stroke-dasharray': fr.dir === 'mountain' ? `${u} ${u * 0.4} ${u * 0.15} ${u * 0.4}` : `${u} ${u * 0.65}` }, g);
+      }
+    });
+    return frames;
   }
 
   // Page 2: folding steps (no secrets), plus the public address.
@@ -157,39 +207,8 @@
     const svg = el('svg', { viewBox: '0 0 210 297', width: '210mm', height: '297mm', class: 'page' });
     const head = (x, y, s, size, extra) => { const e = el('text', Object.assign({ x, y, 'font-size': size, 'font-family': 'Arial, sans-serif', fill: '#222' }, extra || {}), svg); e.textContent = s; return e; };
     head(10, 14, 'Как сложить: «' + t.name + '»', 7, { 'font-weight': 'bold' });
-    const frames = [];
-    t.steps.forEach((s, i) => {
-      if (s.line) frames.push({ state: t.steps[i - 1] || null, line: s.line, dir: s.dir, label: s.label });
-      else frames.push({ state: s, label: s.label });
-    });
-    frames.push({ state: t.steps[t.steps.length - 1], label: 'Готово! QR-код на спинке.' });
-    const cols = 4, cw = 47.5, ch = 56, x0 = 10, y0 = 22;
-    frames.forEach((fr, i) => {
-      const cx = x0 + (i % cols) * cw, cy = y0 + Math.floor(i / cols) * ch;
-      const g = el('g', { transform: `translate(${cx} ${cy})` }, svg);
-      const lab = el('text', { x: 0, y: 4, 'font-size': 3.1, 'font-family': 'Arial, sans-serif', fill: '#222' }, g);
-      lab.textContent = (i + 1) + '. ' + fr.label;
-      if (lab.textContent.length > 30) {
-        lab.textContent = (i + 1) + '. ' + fr.label.slice(0, fr.label.lastIndexOf(' ', 28));
-        const l2 = el('text', { x: 3, y: 8, 'font-size': 3.1, 'font-family': 'Arial, sans-serif', fill: '#222' }, g);
-        l2.textContent = fr.label.slice(fr.label.lastIndexOf(' ', 28) + 1);
-      }
-      const polys = fr.state ? fr.state.polys : [{ p: [[0, 0], [1, 0], [1, 1], [0, 1]], a: true }];
-      let bx0 = 1e9, by0 = 1e9, bx1 = -1e9, by1 = -1e9;
-      for (const p of polys) for (const v of p.p) { bx0 = Math.min(bx0, v[0]); by0 = Math.min(by0, v[1]); bx1 = Math.max(bx1, v[0]); by1 = Math.max(by1, v[1]); }
-      const box = 40, sc = box / Math.max(bx1 - bx0, by1 - by0, 0.3);
-      const ox = 2 + (box - (bx1 - bx0) * sc) / 2, oy = 11 + (box - (by1 - by0) * sc) / 2;
-      const P = (v) => [(ox + (v[0] - bx0) * sc).toFixed(2), (oy + (by1 - v[1]) * sc).toFixed(2)];
-      for (const p of polys) el('polygon', { points: p.p.map((v) => P(v).join(',')).join(' '), fill: p.a ? t.color : '#fff', stroke: '#333', 'stroke-width': 0.25, 'stroke-linejoin': 'round' }, g);
-      if (fr.line) {
-        const [a, b] = fr.line; const d = [b[0] - a[0], b[1] - a[1]];
-        // clip the drawn line to the frame
-        const A = P([a[0] - d[0] * 5, a[1] - d[1] * 5]), B = P([a[0] + d[0] * 6, a[1] + d[1] * 6]);
-        const cid = 'fc' + (++clipN); const cp = el('clipPath', { id: cid }, g); el('rect', { x: 0, y: 10, width: 44, height: 44 }, cp);
-        el('line', { x1: A[0], y1: A[1], x2: B[0], y2: B[1], stroke: '#d00', 'stroke-width': 0.45, 'clip-path': `url(#${cid})`,
-          'stroke-dasharray': fr.dir === 'mountain' ? '2.4 1 0.4 1' : '2.4 1.6' }, g);
-      }
-    });
+    const frames = drawFrames(svg, t, 10, 22, 4, 47.5, 56, 40, 3.1);
+    const cols = 4, ch = 56, y0 = 22;
     const yA = y0 + Math.ceil(frames.length / cols) * ch + 4;
     head(10, yA, 'Адрес кошелька (для получения BTQ):', 4, { 'font-weight': 'bold' });
     head(10, yA + 7, key.address, 3.6, { 'font-family': 'Consolas, monospace' });
@@ -228,8 +247,10 @@
     const out = $('pages'); out.textContent = '';
     $('print').disabled = !(current && model);
     if (!current || !model) return;
-    out.appendChild(sheetSVG(model, current));
-    out.appendChild(stepsSVG(model, current));
+    const one = $('sheets').value === '1';
+    out.appendChild(sheetSVG(model, current, one));
+    if (!one) out.appendChild(stepsSVG(model, current));
+    $('print').textContent = one ? 'Печать (1 лист)' : 'Печать (2 листа)';
     $('addr').textContent = current.address;
   }
 
@@ -244,10 +265,11 @@
   };
   $('net').onchange = async () => { if (current) { current = await makeKey(current.seed); render(); } };
   $('print').onclick = () => window.print();
+  $('sheets').onchange = render;
   window.addEventListener('afterprint', () => { $('keyInfo').textContent = 'Напечатано. Закройте страницу, чтобы ключ исчез из памяти.'; });
 
   // exported for tests
-  window.BTQPaper = { toWords, fromWords, quantumAddress, segwitAddress, publicKey: (s) => publicKey(s), makeKey, setModel: (i) => { model = window.BTQ_ORIGAMI[i]; render(); }, setKey: async (h) => { current = await makeKey(unhex(h)); render(); } };
+  window.BTQPaper = { toWords, fromWords, quantumAddress, segwitAddress, publicKey: (s) => publicKey(s), makeKey, setModel: (i) => { model = window.BTQ_ORIGAMI[i]; render(); }, setSheets: (n) => { $('sheets').value = String(n); render(); }, setKey: async (h) => { current = await makeKey(unhex(h)); render(); } };
 
   loadWasm().then(() => { thumbs(); $('status').textContent = ''; }).catch((e) => { $('status').textContent = 'Ошибка: ' + e.message; });
 })();
