@@ -33,7 +33,7 @@ Built and covered by tests (`src/test/btq_fork_tests.cpp`,
       required whatever the bit says. At the switch block the difficulty resets to
       `powLimitRandomX` (mainnet `000fff…`, ~4096 hashes) and only RandomX blocks count in
       the per-block adjustment. Validation and `generatetoaddress` use RandomX light mode
-      (256 MiB per key, two keys cached). Mainnet height: not set yet (owner's choice).
+      (256 MiB per key, two keys cached). Mainnet height: **979 650** (owner's choice 2026-12-12).
       Regtest: `-btqrandomxheight=<n>`. Tests: `btq_fork_tests` (upstream RandomX test
       vector, difficulty reset, seed epochs), `test/functional/feature_btq_randomx.py`.
       Limits: a farm of ordinary servers or a botnet is still stronger than one home PC;
