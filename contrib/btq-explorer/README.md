@@ -67,7 +67,7 @@ P2WPKH balances against `scantxoutset`, and that new blocks are picked up.
   For a public server the next step is a full address → UTXO index built once
   from the UTXO set at block 979 499.
 
-AI Byte Consult Ltd · independent fork, not affiliated with Bitcoin Core
+NICS AI ECOSYSTEM powered by AI Byte Consult Ltd · Bitcoin Quantum is an independent fork, not affiliated with Bitcoin Core
 
 ## Public server and block relay
 
