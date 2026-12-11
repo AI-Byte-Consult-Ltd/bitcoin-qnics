@@ -153,7 +153,7 @@ BOOST_AUTO_TEST_CASE(randomx_vendored_library_vector)
 BOOST_AUTO_TEST_CASE(randomx_difficulty_and_seed)
 {
     auto consensus = CreateChainParams(*m_node.args, ChainType::MAIN)->GetConsensus();
-    BOOST_CHECK_EQUAL(consensus.BTQRandomXHeight, std::numeric_limits<int>::max()); // owner sets the height
+    BOOST_CHECK_EQUAL(consensus.BTQRandomXHeight, 979650); // owner's choice 2026-12-12
     consensus.BTQForkHeight = 100;
     consensus.BTQRandomXHeight = 300;
     const arith_uint256 rx_limit{UintToArith256(consensus.powLimitRandomX)};

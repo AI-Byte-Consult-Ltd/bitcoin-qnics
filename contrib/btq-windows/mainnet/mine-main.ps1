@@ -25,7 +25,7 @@ Write-Host "Потоков майнинга: $Threads. Остановить: з�
 $jobs = 1..$Threads | ForEach-Object {
     Start-Job -ArgumentList $cli, $key.address -ScriptBlock {
         param($cli, $addr)
-        while ($true) { & $cli "-datadir=C:\NICS\BitcoinQuantum\mainnet-data" generatetoaddress 1 $addr 20000000 | Out-Null }
+        while ($true) { & $cli "-datadir=C:\NICS\BitcoinQuantum\mainnet-data" generatetoaddress 1 $addr 50000 | Out-Null }
     }
 }
 try {

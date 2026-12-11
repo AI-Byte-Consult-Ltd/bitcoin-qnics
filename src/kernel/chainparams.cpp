@@ -142,8 +142,9 @@ public:
             {979540, uint256{"000000001ac42e9d605d0248916eab1b4699b2a1d104efb0238ca266a46cac2f"}},
         };
         // RandomX proof of work (owner's decision 2026-12-12, «mining for
-        // ordinary people»): switch height set by the owner; never until then.
-        consensus.BTQRandomXHeight = std::numeric_limits<int>::max();
+        // ordinary people»): switch height 979 650, chosen by the owner
+        // 2026-12-12 (after the first quantum transfer at 979 600).
+        consensus.BTQRandomXHeight = 979650;
         // ~4096 RandomX hashes per block at the start: a few seconds to a
         // minute on one laptop; the per-block adjustment takes it from there.
         consensus.powLimitRandomX = uint256{"000fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"};
