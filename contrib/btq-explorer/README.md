@@ -1,0 +1,70 @@
+# BTQ Explorer (Bitcoin Quantum Explorer) v1
+
+A small block explorer for Bitcoin Quantum, written from scratch in plain
+Python 3 (standard library only). It reads a local `bitcoind` over JSON-RPC
+and serves web pages. It is read-only: it calls only a fixed list of RPC methods
+(`READ_ONLY_METHODS` in the code) and never touches wallets or keys.
+
+## What it shows
+
+- **Home:** the chain height, BTQ blocks and transactions, difficulty, and the latest blocks.
+- **Block** (`/block/<height or hash>`): the block header and its transactions.
+- **Transaction** (`/tx/<txid>`): inputs (resolved to address and amount), outputs, and the fee.
+- **Address** (`/address/<address>`):
+  - type: 1…, 3…, bc1q…, bc1p…, or quantum bc1z… (witness v2);
+  - balance, including coins inherited 1:1 at the fork;
+  - every BTQ transaction since block 979 500.
+- **Search:** by block height, block hash, transaction id or address.
+- **JSON:** `/api/status` and `/api/address/<address>`.
+
+## How it works
+
+- An indexer thread stores every block from 979 500 (the first BTQ block) in SQLite. That covers blocks, transactions and per-address balance changes. It handles reorgs.
+- Address balances come from `scantxoutset addr(<address>)` over the full UTXO set, which includes everything inherited from Bitcoin at block 979 499.
+  - One scan takes about 100 s on a laptop (161 M UTXOs), and only one scan runs at a time. The queue holds at most 20 addresses.
+  - The result is cached together with the height it was taken at. Changes from blocks indexed after that height are added on top, so a cached balance stays exact.
+  - A scan is redone after 6 hours.
+- Transactions from before the fork are Bitcoin history and are not listed in v1.
+
+## Run
+
+The node must be running first (`mainnet\2-start-btq.bat` on Windows). Then:
+
+```
+start-explorer.bat
+```
+
+or
+
+```
+python btq_explorer.py --datadir C:\NICS\BitcoinQuantum\mainnet-data [--bind 127.0.0.1] [--port 8480]
+```
+
+| Option | What it does |
+|---|---|
+| `--rpcurl` | Node RPC address (default `http://127.0.0.1:8432/`, the BTQ mainnet RPC port). |
+| `--rpcuser` / `--rpcpassword` | Use these instead of the `.cookie` file in `--datadir`. |
+| `--db` | SQLite path (default `data/btq-explorer.sqlite` next to the script). |
+| `--fork-height`, `--hrp` | Only for test chains (the regtest test uses `--fork-height 1 --hrp bcrt`). |
+
+The log is written next to the database (`data/explorer.log`). The `data/`
+folder can be deleted; the index rebuilds itself.
+
+By default it listens only on 127.0.0.1. To publish it, put it behind a reverse
+proxy on the server; never expose the node's RPC port.
+
+## Tests
+
+`test/functional/feature_btq_explorer.py` starts a regtest node, runs the
+explorer as a separate process and checks every page, the JSON API, quantum and
+P2WPKH balances against `scantxoutset`, and that new blocks are picked up.
+
+## Limits of v1
+
+- No mempool page.
+- Pre-fork transaction history is not indexed.
+- Balances come from scans, so the first lookup of an address takes ~2 minutes.
+  For a public server the next step is a full address → UTXO index built once
+  from the UTXO set at block 979 499.
+
+AI Byte Consult Ltd · independent fork, not affiliated with Bitcoin Core
