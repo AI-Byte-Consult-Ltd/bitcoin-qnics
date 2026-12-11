@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bitcoin Quantum · оригами-кошелёк</title>
+<style>
+  body { margin:0; font:15px/1.45 system-ui,"Segoe UI",Roboto,sans-serif; background:#0f172a; color:#e2e8f0; }
+  main { max-width:860px; margin:0 auto; padding:16px; }
+  h1 { font-size:20px; margin:8px 0 4px; } p { margin:6px 0; }
+  .card { background:#1e293b; border:1px solid #334155; border-radius:14px; padding:14px; margin:12px 0; }
+  .card h2 { font-size:14px; color:#94a3b8; margin:0 0 8px; }
+  #animals { display:flex; flex-wrap:wrap; gap:8px; }
+  .animal { background:#0b1222; border:2px solid #334155; border-radius:12px; color:#e2e8f0; padding:6px 8px; cursor:pointer; display:flex; flex-direction:column; align-items:center; width:92px; }
+  .animal.on { border-color:#f59e0b; }
+  button.main { padding:11px 16px; border:0; border-radius:10px; background:#f59e0b; color:#111; font-weight:700; font-size:15px; cursor:pointer; margin:6px 6px 0 0; }
+  button.ghost { background:transparent; color:#e2e8f0; border:1px solid #334155; }
+  button:disabled { opacity:.45; }
+  textarea, select { width:100%; box-sizing:border-box; padding:10px; border-radius:10px; border:1px solid #334155; background:#0b1222; color:#e2e8f0; font:14px ui-monospace,Consolas,monospace; }
+  select { width:auto; font-family:inherit; }
+  .warn { color:#f59e0b; } .addr { font:13px ui-monospace,Consolas,monospace; word-break:break-all; }
+  #pages svg.page { display:block; width:100%; height:auto; background:#fff; margin:12px 0; border-radius:6px; }
+  @media print {
+    @page { size: A4; margin: 0; }
+    body { background:#fff; } main { max-width:none; padding:0; }
+    .noprint { display:none !important; }
+    #pages svg.page { width:210mm; height:297mm; margin:0; border-radius:0; page-break-after:always; break-after:page; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <div class="noprint">
+    <h1>Оригами-кошелёк Bitcoin Quantum</h1>
+    <p>Печатается лист A4: из квадрата складывается зверушка. 24 секретных слова оказываются внутри, QR-код адреса снаружи. Страница работает без интернета; ключ создаётся здесь и никуда не отправляется.</p>
+    <p id="status">Загрузка…</p>
+    <div class="card"><h2>1. Зверушка</h2><div id="animals"></div></div>
+    <div class="card"><h2>2. Ключ</h2>
+      <label>Сеть: <select id="net"><option value="bc">основная (bc1z…)</option><option value="tq">тестовая (tq1z…)</option></select></label>
+      <div><button id="newKey" class="main">Новый кошелёк (подарок)</button></div>
+      <p style="margin-top:12px">Или напечатать существующий кошелёк: вставьте 24 слова или ключ из 64 символов.</p>
+      <textarea id="keyText" rows="2" autocomplete="off" spellcheck="false"></textarea>
+      <button id="useKey" class="main ghost">Использовать этот ключ</button>
+      <p id="keyInfo" class="warn"></p>
+      <p>Адрес: <span id="addr" class="addr">—</span></p>
+    </div>
+    <div class="card"><h2>3. Печать</h2>
+      <p>Печатайте на обычной бумаге 80–100 г/м², в масштабе 100 %. Принтер без памяти и «облака» надёжнее.</p>
+      <button id="print" class="main" disabled>Печать (2 листа)</button>
+    </div>
+  </div>
+  <div id="pages"></div>
+</main>
+<!--SCRIPTS-->
+</body>
+</html>

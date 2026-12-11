@@ -47,7 +47,20 @@ broadcast a transaction that already passes consensus):
   localStorage without a password. Anyone with the unlocked device can spend.
 - Phones see the wallet only on the same Wi-Fi as the node until the node is
   reachable from the internet (router port or our server, with HTTPS).
-- One address per wallet. No QR codes yet. No app-store apps yet.
+- One address per wallet. No QR scanning in the wallet yet. No app-store apps yet.
+
+## 24 words and the origami paper wallet
+
+The 32-byte key can be written as 24 words: the BIP39 English list and checksum
+over the key itself (no PBKDF2). The words are the key, so they restore a BTQ wallet
+but are not a Bitcoin seed phrase, and a Bitcoin seed phrase does not open a BTQ
+wallet. The wallet shows the words when it creates a key and restores from words or
+from the 64-character key.
+
+`contrib/btq-wallet/paper/btq-paper-wallet.html` is an offline page that prints a
+paper wallet as an origami animal (cat, fox, dog, bear, pig): the words end up
+inside the folded figure, the address QR outside on its back. See
+`contrib/btq-wallet/paper/README.md`.
 
 ## Tests
 
@@ -57,3 +70,7 @@ broadcast a transaction that already passes consensus):
   maturity, prepare, wrong-signature rejection, signed spend mined, send-all.
 - Manual end-to-end on regtest in headless Chromium: create wallet, mine to it,
   send 12.5 BTQ, send all; both spends were accepted and mined.
+- `contrib/btq-wallet/paper/test-paper.js`: BIP39 test vector and checksum, the
+  printed address equals the node's, the secret box is hidden by at least two
+  sheets on both sides in every model, and each printed sheet folded virtually
+  shows a readable address QR on its back.
