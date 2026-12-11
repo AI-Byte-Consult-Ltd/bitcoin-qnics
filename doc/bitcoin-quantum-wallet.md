@@ -13,6 +13,46 @@ talks to one Bitcoin Quantum node. Status: **prototype, tested on regtest only**
 - Sends BTQ to any address of the network, or the whole balance.
 - Keeps the key on the device only encrypted with the wallet password.
 - English or Russian: the browser's language, or the switch at the top (saved).
+- Moves BTQ from old Bitcoin addresses to the wallet's bc1z address (below).
+
+## Moving coins from old Bitcoin addresses
+
+Every Bitcoin balance at block 979 499 exists on BTQ at the same address and stays
+spendable with the old key; moving it to bc1z is optional and protects it with
+ML-DSA-44. In the wallet card "Перенести BTQ со старого адреса Bitcoin":
+
+- Input: a WIF private key (compressed: P2PKH, P2WPKH, P2SH-P2WPKH and P2TR are
+  checked; uncompressed: P2PKH), or a BIP39 seed phrase of 12-24 words with an
+  optional passphrase. For a seed phrase the wallet checks BIP44/49/84/86, account
+  0, receive and change chains, indexes 0-19 (coin type 0 on mainnet, 1 on test chains).
+- In the browser: BIP39 seed (PBKDF2-HMAC-SHA512, Web Crypto), BIP32 derivation and
+  all secp256k1 work (public keys, ECDSA, BIP340 Schnorr with the BIP86 tweak) in
+  WebAssembly built from Bitcoin Core's vendored, unmodified libsecp256k1
+  (`contrib/btq-wallet/wasm/btq_secp_wasm.c`). Private keys are never sent; they are
+  wiped after signing, on cancel and on lock.
+- Node API (all POST, JSON):
+  - `api/legacy/addresses {pubkeys}`: P2PKH / P2WPKH / P2SH-P2WPKH / P2TR addresses
+    of each key and its BIP86 `taptweak`.
+  - `api/legacy/scan {addresses}` (1..500): their coins via `scantxoutset`
+    (about 2 minutes on mainnet), with maturity.
+  - `api/legacy/prepare {to, inputs[{txid, vout, pubkey, type}]}`: checks every
+    coin is unspent, mature and belongs to that key and type; builds one transaction
+    moving everything to `to`, which must be a quantum (bc1z) address; returns the
+    signature hashes: ECDSA with SIGHASH_ALL|FORKID (BIP143 for segwit v0), Schnorr
+    with SIGHASH_DEFAULT|FORKID under the BTQ Taproot tag.
+  - `api/legacy/send {tx, inputs, signatures}`: builds scriptSig / witness and
+    broadcasts through the normal mempool checks.
+- Signatures without SIGHASH_FORKID are invalid on BTQ, and BTQ signatures are invalid
+  on Bitcoin, so the move does not touch the coins on the Bitcoin network.
+- Tests: `test/functional/feature_btq_webwallet_legacy.py` (all five address/key
+  types in one transaction, refusals: non-quantum destination, coin of another key,
+  another key's signature, a signature without FORKID, moving twice). Manual
+  end-to-end in headless Chromium on regtest (11.12.2026): a WIF key with coins on
+  P2WPKH, P2PKH and P2TR, and the BIP39 test phrase "abandon … about" with coins on
+  BIP84 index 3, BIP44 change 0, BIP86 index 5 and BIP49 index 19: everything found,
+  moved and mined; a phrase with a bad checksum refused. The WebAssembly secp256k1
+  gives the known public key of secret 1 and the known RFC 6979 signature of
+  "Satoshi Nakamoto".
 
 ## Wallet password
 
@@ -87,7 +127,7 @@ inside the folded figure, the address QR outside on its back. See
 
 ## Tests
 
-- `contrib/btq-wallet/test-wasm.mjs`: the WebAssembly key pair equals the node's
+- `contrib/btq-wallet/test-wasm.mjs`: the WebAssembly ML-DSA-44 key pair equals the node's
   `createquantumkey` for the same seed; a signature verifies, a changed message fails.
 - `test/functional/feature_btq_webwallet.py`: static files, address, balance,
   maturity, prepare, wrong-signature rejection, signed spend mined, send-all.

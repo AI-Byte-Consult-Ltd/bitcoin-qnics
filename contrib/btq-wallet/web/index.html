@@ -120,6 +120,22 @@
     </div>
 
     <div class="card">
+      <h2>Перенести BTQ со старого адреса Bitcoin</h2>
+      <p class="row" style="display:block">У каждого, у кого были биткоины на блоке 979 499, столько же BTQ на тех же адресах. Введите ключ этого адреса (WIF: 5…, K…, L…) или сид-фразу Bitcoin-кошелька (12 или 24 слова). Кошелёк найдёт BTQ и перенесёт их на ваш квантовый адрес. Ключ не покидает это устройство, биткоины в сети Bitcoin не двигаются.</p>
+      <label for="legacyKey">Ключ WIF или сид-фраза Bitcoin</label>
+      <textarea id="legacyKey" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+      <label for="legacyPass">Дополнительная фраза к сид-фразе (если была, обычно пусто)</label>
+      <input id="legacyPass" type="password" autocomplete="off">
+      <button id="legacyScan" class="ghost">Найти монеты</button>
+      <div id="legacyResult" class="msg"></div>
+      <div id="legacyConfirm" class="hidden">
+        <button id="legacyMove">Перенести на мой квантовый адрес</button>
+        <button id="legacyCancel" class="ghost">Отмена</button>
+      </div>
+      <div id="legacyMsg" class="msg"></div>
+    </div>
+
+    <div class="card">
       <h2>Поступления</h2>
       <ul id="received" class="tx"></ul>
     </div>
