@@ -133,6 +133,12 @@ void ReadRegTestArgs(const ArgsManager& args, CChainParams::RegTestOptions& opti
         }
         options.btq_quantum_height = static_cast<int>(*value);
     }
+    if (const auto value{args.GetIntArg("-btqrandomxheight")}) {
+        if (*value < 1 || *value >= std::numeric_limits<int>::max()) {
+            throw std::runtime_error(strprintf("Invalid height value (%d) for -btqrandomxheight.", *value));
+        }
+        options.btq_randomx_height = static_cast<int>(*value);
+    }
     for (const std::string& arg : args.GetArgs("-btqcheckpoint")) {
         const auto pos{arg.find(':')};
         const auto height{pos == std::string::npos ? std::nullopt : ToIntegral<int>(arg.substr(0, pos))};

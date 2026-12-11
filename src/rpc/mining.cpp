@@ -34,6 +34,7 @@
 #include <policy/feerate.h>
 #include <policy/policy.h>
 #include <pow.h>
+#include <pow_randomx.h>
 #include <primitives/block.h>
 #include <primitives/transaction.h>
 #include <rpc/blockchain.h>
@@ -169,7 +170,20 @@ static bool GenerateBlock(ChainstateManager& chainman, CBlock&& block, uint64_t&
     block_out.reset();
     block.hashMerkleRoot = BlockMerkleRoot(block);
 
-    while (max_tries > 0 && block.nNonce < std::numeric_limits<uint32_t>::max() && !CheckProofOfWork(block.GetHash(), block.nBits, chainman.GetConsensus()) && !chainman.m_interrupt) {
+    // Bitcoin Qnics: from the RandomX height the nonce search uses RandomX
+    // (key = hash of the seed block), below it SHA-256d.
+    const Consensus::Params& consensus{chainman.GetConsensus()};
+    std::optional<uint256> rx_seed;
+    {
+        LOCK(cs_main);
+        const CBlockIndex* prev{chainman.m_blockman.LookupBlockIndex(block.hashPrevBlock)};
+        if (prev && consensus.BTQRandomXActive(prev->nHeight + 1)) rx_seed = BTQRandomXSeed(prev, consensus);
+    }
+    const auto pow_ok{[&] {
+        return rx_seed ? BTQCheckRandomXPoW(*rx_seed, block, consensus) : CheckProofOfWork(block.GetHash(), block.nBits, consensus);
+    }};
+
+    while (max_tries > 0 && block.nNonce < std::numeric_limits<uint32_t>::max() && !pow_ok() && !chainman.m_interrupt) {
         ++block.nNonce;
         --max_tries;
     }

@@ -68,3 +68,36 @@ if(HAVE_ARM_SHANI)
     COMPILE_OPTIONS ${ARM_SHANI_CXXFLAGS}
   )
 endif()
+
+# Bitcoin Qnics proof of work: RandomX v1.2.3 (tevador/RandomX, BSD-3-Clause,
+# vendored unchanged in randomx/, see randomx/VENDORED.md). Built with its own
+# flags only, so -maes etc. never reach the rest of the code.
+set(btq_randomx_sources
+  aes_hash.cpp argon2_ref.c argon2_ssse3.c argon2_avx2.c bytecode_machine.cpp cpu.cpp
+  dataset.cpp soft_aes.cpp virtual_memory.c vm_interpreted.cpp allocator.cpp
+  assembly_generator_x86.cpp instruction.cpp randomx.cpp superscalar.cpp vm_compiled.cpp
+  vm_interpreted_light.cpp argon2_core.c blake2_generator.cpp instructions_portable.cpp
+  reciprocal.c virtual_machine.cpp vm_compiled_light.cpp blake2/blake2b.c)
+list(TRANSFORM btq_randomx_sources PREPEND randomx/src/)
+string(TOLOWER "${CMAKE_SYSTEM_PROCESSOR}" btq_rx_arch)
+set(btq_rx_x86 OFF)
+if(CMAKE_SIZEOF_VOID_P EQUAL 8 AND btq_rx_arch MATCHES "^(x86_64|amd64|x86-64)$")
+  set(btq_rx_x86 ON)
+  list(APPEND btq_randomx_sources randomx/src/jit_compiler_x86.cpp randomx/src/jit_compiler_x86_static.S)
+  enable_language(ASM)
+  set_property(SOURCE randomx/src/jit_compiler_x86_static.S PROPERTY LANGUAGE ASM)
+  if(NOT WIN32)
+    # No executable stack for the whole program because of one assembly file.
+    set_source_files_properties(randomx/src/jit_compiler_x86_static.S PROPERTIES COMPILE_OPTIONS "-Wa,--noexecstack")
+  endif()
+  set_source_files_properties(randomx/src/argon2_ssse3.c PROPERTIES COMPILE_OPTIONS -mssse3)
+  set_source_files_properties(randomx/src/argon2_avx2.c PROPERTIES COMPILE_OPTIONS -mavx2)
+endif()
+add_library(btq_randomx STATIC EXCLUDE_FROM_ALL ${btq_randomx_sources})
+target_include_directories(btq_randomx PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/randomx/src)
+set_target_properties(btq_randomx PROPERTIES CXX_STANDARD 17 POSITION_INDEPENDENT_CODE ON)
+if(btq_rx_x86)
+  target_compile_options(btq_randomx PRIVATE -maes)
+endif()
+find_package(Threads REQUIRED)
+target_link_libraries(btq_randomx PRIVATE Threads::Threads)

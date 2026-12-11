@@ -324,6 +324,7 @@ BASE_SCRIPTS = [
     'feature_btq_relay.py',
     'feature_btq_btcsync.py',
     'feature_btq_checkpoint.py',
+    'feature_btq_randomx.py',
     'feature_reindex_init.py',
     'feature_cltv.py',
     'rpc_uptime.py',

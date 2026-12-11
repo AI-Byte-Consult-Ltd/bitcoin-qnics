@@ -176,6 +176,7 @@ target_link_libraries(test_bitcoin
   bitcoin_node
   bitcoin_consensus
   minisketch
+  btq_randomx
   secp256k1
   Boost::headers
   $<TARGET_NAME_IF_EXISTS:USDT::headers>

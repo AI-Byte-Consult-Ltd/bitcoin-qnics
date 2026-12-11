@@ -21,6 +21,23 @@ Built and covered by tests (`src/test/btq_fork_tests.cpp`,
 
 - [x] **Fork height** `consensus.BTQForkHeight = 979500` on mainnet (was 981500 until 2026-12-09). Test
       networks are not forked; regtest takes `-btqforkheight=<n>`.
+- [x] **RandomX proof of work for ordinary computers** (owner's decision 2026-12-12,
+      «mining for ordinary people»): from `consensus.BTQRandomXHeight` the proof of work
+      is RandomX v1.2.3 (the CPU algorithm of Monero, vendored unchanged in
+      `src/crypto/randomx`, licence BSD-3-Clause) instead of SHA-256d, so Bitcoin ASIC
+      farms cannot mine the chain and GPUs have little advantage. Block hashes, links and
+      merkle trees stay SHA-256d; the proof is `RandomX(key, 80-byte header) <= target`.
+      Key = hash of the seed block: the block before the switch, then every 2048 blocks
+      with a 64-block lag (as in Monero). RandomX headers set version bit 27; from the
+      switch height the bit and a valid RandomX hash are required, below it SHA-256d is
+      required whatever the bit says. At the switch block the difficulty resets to
+      `powLimitRandomX` (mainnet `000fff…`, ~4096 hashes) and only RandomX blocks count in
+      the per-block adjustment. Validation and `generatetoaddress` use RandomX light mode
+      (256 MiB per key, two keys cached). Mainnet height: not set yet (owner's choice).
+      Regtest: `-btqrandomxheight=<n>`. Tests: `btq_fork_tests` (upstream RandomX test
+      vector, difficulty reset, seed epochs), `test/functional/feature_btq_randomx.py`.
+      Limits: a farm of ordinary servers or a botnet is still stronger than one home PC;
+      checkpoints protect the history, more independent miners protect the tip.
 - [x] **Checkpoints** (`consensus.BTQCheckpoints`, owner's decision 2026-12-12):
       979 499 (last shared Bitcoin block), 979 500 (fork block) and 979 540. A header
       at a checkpoint height must carry exactly that hash, and once a checkpoint block
