@@ -81,5 +81,5 @@ over outbound HTTPS only, without opening the P2P port to anyone:
 - `relay/btq_relay_push.py` runs on the laptop: every 10 s it compares tips and
   sends the server any blocks it lacks.
 
-The token lives in a file on both machines (never in git). Test:
+The token lives in a file on the laptop (never in git); the server can hold only its SHA-256 (`--token-sha256`). Test:
 `test/functional/feature_btq_relay.py`.
