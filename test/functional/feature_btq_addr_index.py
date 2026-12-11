@@ -17,6 +17,7 @@ import sys
 import time
 import urllib.parse
 import urllib.request
+from decimal import Decimal
 
 from test_framework.segwit_addr import encode_segwit_address
 from test_framework.test_framework import BitcoinTestFramework
@@ -50,7 +51,8 @@ class BTQAddrIndexTest(BitcoinTestFramework):
 
     def run_test(self):
         node = self.nodes[0]
-        qaddr = node.createquantumkey()["address"]
+        key = node.createquantumkey()
+        qaddr = key["address"]
         wpkh = "bcrt1qjqmxmkpmxt80xz4y3746zgt0q3u3ferr34acd5"
         unused = encode_segwit_address("bcrt", 0, bytes([0x11] * 20))   # never used: balance 0
         self.generatetoaddress(node, 4, qaddr)
@@ -102,6 +104,31 @@ class BTQAddrIndexTest(BitcoinTestFramework):
                 assert_equal(j["source"], "index")
                 assert_equal(j["balance_sat"], self.scan(a))
             assert "Full address index at block" in self.get(f"/address/{qaddr}")
+
+            self.log.info("Quantum-protected coins: matches the node's scan of the bc1z address")
+            q = st["quantum"]
+            assert_equal(q["sat"], self.scan(qaddr))
+            assert_equal(q["addresses"], 1)
+            assert_equal(q["supply_sat"], round(float(node.gettxoutsetinfo()["total_amount"]) * 1e8))
+            assert "Quantum-protected" in self.get("/")
+
+            self.log.info("An unconfirmed quantum spend shows on the Unconfirmed page and its tx page")
+            self.generatetoaddress(node, 100, wpkh)   # the first quantum coinbase matures
+            cb = node.getblock(node.getblockhash(1))["tx"][0]
+            raw = node.createrawtransaction([{"txid": cb, "vout": 0}], [{wpkh: Decimal("49.999")}])
+            signed = node.signrawtransactionwithquantumkey(raw, [key["seed"]])
+            assert signed["complete"]
+            txid = node.sendrawtransaction(signed["hex"])
+            mp = self.wait_api("/api/mempool", lambda j: any(t["txid"] == txid for t in j["transactions"]))
+            assert_equal(next(t for t in mp["transactions"] if t["txid"] == txid)["fee"], 100000)
+            assert txid in self.get("/mempool")
+            page = self.get(f"/tx/{txid}")
+            assert "unconfirmed" in page and wpkh in page
+            self.generatetoaddress(node, 1, wpkh)
+            tip = node.getblockcount()
+            st = self.wait_api("/api/status", lambda j: j.get("blocks") == tip and j["quantum"]["sat"] == self.scan(qaddr), timeout=150)
+            assert_equal(st["quantum"]["supply_sat"], round(float(node.gettxoutsetinfo()["total_amount"]) * 1e8))
+            assert "unconfirmed" not in self.get(f"/tx/{txid}")
         finally:
             proc.terminate()
             proc.wait(timeout=10)

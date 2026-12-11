@@ -40,6 +40,7 @@ FOOTER = "NICS AI ECOSYSTEM powered by AI Byte Consult Ltd · independent fork, 
 READ_ONLY_METHODS = {
     "getblockchaininfo", "getblockcount", "getblockhash", "getblock",
     "getmininginfo", "getnetworkinfo", "scantxoutset", "getrawmempool",
+    "getrawtransaction", "getmempoolinfo",
 }
 SCAN_MAX_AGE = 6 * 3600       # re-scan an address after this many seconds
 
@@ -428,9 +429,18 @@ class AddrIndex:
         self.height = int(meta["base_height"])
         self.addresses = int(meta["addresses"])
         self.built_at = int(meta["built_at"])
+        self.total_sat = int(meta["total_sat"])
 
     def connect(self):
         return sqlite3.connect(f"file:{quote(self.path)}?mode=ro", uri=True, timeout=30)
+
+    def range_sum(self, lo, hi):
+        """{address: total} for lo <= address < hi (used for bc1z… quantum addresses)."""
+        con = self.connect()
+        try:
+            return dict(con.execute("SELECT address, total FROM addr WHERE address>=? AND address<?", (lo, hi)).fetchall())
+        finally:
+            con.close()
 
     def get(self, addr):
         con = self.connect()
@@ -447,6 +457,47 @@ class App:
         self.rpc, self.dbpath, self.indexer, self.scanner = rpc, dbpath, indexer, scanner
         self.addr_index = addr_index
 
+    def quantum_stats(self, con):
+        """BTQ held on quantum (witness v2, bc1z…) addresses and the share of all coins.
+
+        Cached for 60 s. With the full address index: index at its base height plus
+        BTQ changes after it; without it, only outputs created since the fork."""
+        now = time.time()
+        c = getattr(self, "_qcache", None)
+        if c and now - c[0] < 60:
+            return c[1]
+        lo, hi = HRP + "1z", HRP + "1{"
+        base_h = self.addr_index.height if self.addr_index else -1
+        bal = dict(self.addr_index.range_sum(lo, hi)) if self.addr_index else {}
+        for r in con.execute("SELECT address, SUM(delta) FROM addr_tx WHERE address>=? AND address<? AND height>? "
+                             "GROUP BY address", (lo, hi, base_h)):
+            bal[r[0]] = bal.get(r[0], 0) + r[1]
+        q_sat = sum(v for v in bal.values() if v > 0)
+        q_addrs = sum(1 for v in bal.values() if v > 0)
+        supply = None
+        if self.addr_index:
+            # new coins after the index = coinbase outputs minus the fees they collected
+            minted = con.execute("SELECT COALESCE(SUM(reward),0) FROM blocks WHERE height>?", (base_h,)).fetchone()[0]
+            fees = con.execute("SELECT COALESCE(SUM(fee),0) FROM txs WHERE height>? AND coinbase=0", (base_h,)).fetchone()[0]
+            supply = self.addr_index.total_sat + minted - fees
+        res = {"sat": q_sat, "addresses": q_addrs, "supply_sat": supply,
+               "share": (q_sat / supply) if supply else None}
+        self._qcache = (now, res)
+        return res
+
+    def mempool(self):
+        try:
+            mp = self.rpc.call("getrawmempool", True)
+        except Exception:
+            return None
+        rows = []
+        for txid, e in mp.items():
+            fee = e.get("fees", {}).get("base", e.get("fee"))
+            rows.append({"txid": txid, "vsize": e.get("vsize"), "fee": sats(fee) if fee is not None else None,
+                         "time": e.get("time")})
+        rows.sort(key=lambda r: r["time"] or 0, reverse=True)
+        return rows
+
     def balance_base(self, con, addr):
         """(source, row): the full address index if loaded, else a cached scantxoutset."""
         if self.addr_index is not None:
@@ -461,7 +512,7 @@ class App:
         return f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">{meta}
 <title>{esc(title)} · {NAME}</title><style>{CSS}</style></head><body>
-<header><a href="/">{NAME}</a><small>{FULL_NAME}</small>
+<header><a href="/">{NAME}</a><small>{FULL_NAME}</small><a href="/mempool" style="font-size:14px;font-weight:500">Unconfirmed</a>
 <form action="/search"><input name="q" placeholder="Block height, block hash, transaction id or address"><button>Search</button></form></header>
 <main>{body}</main><footer>{FOOTER}</footer></body></html>"""
 
@@ -477,12 +528,21 @@ class App:
             diff = mi.get("difficulty")
         except Exception:
             diff = None
+        q = self.quantum_stats(con)
+        mp = self.mempool()
         stats = f"""<div class="card"><div class="grid">
 <div class="stat">Height<b>{esc(tip if tip is not None else '-')}</b></div>
 <div class="stat">BTQ blocks<b>{nblocks}</b></div>
 <div class="stat">BTQ transactions<b>{ntx}</b></div>
 <div class="stat">Difficulty<b>{esc(f'{diff:g}' if diff is not None else '-')}</b></div>
-</div><p class="muted">Indexer: {esc(self.indexer.status)}.{(' Address index: ' + format(self.addr_index.addresses, ',') + ' addresses at block ' + str(self.addr_index.height) + '.') if self.addr_index else ''} Bitcoin Quantum forked from Bitcoin at block {FORK_HEIGHT - 1:,}; every
+<div class="stat">Unconfirmed<b><a href="/mempool">{len(mp) if mp is not None else '-'}</a></b></div>
+</div>
+<div class="grid" style="margin-top:12px">
+<div class="stat">Quantum-protected<b>{fmt(q['sat'])}</b></div>
+<div class="stat">Quantum addresses<b>{q['addresses']}</b></div>
+<div class="stat">Share of all coins<b>{(f"{q['share'] * 100:.6f} %") if q['share'] is not None else '-'}</b></div>
+</div><p class="muted">Quantum-protected = coins on bc1z… addresses (ML-DSA-44, witness v2). All other coins, including every
+balance carried over from Bitcoin, stay spendable with their old keys; their owners can move them to a bc1z… address at any time.</p><p class="muted">Indexer: {esc(self.indexer.status)}.{(' Address index: ' + format(self.addr_index.addresses, ',') + ' addresses at block ' + str(self.addr_index.height) + '.') if self.addr_index else ''} Bitcoin Quantum forked from Bitcoin at block {FORK_HEIGHT - 1:,}; every
 Bitcoin balance at that block exists 1:1 on BTQ. The first BTQ block is {FORK_HEIGHT:,}{(' (parent ' + esc(first['prev']) + ')') if first else ''}.</p></div>"""
         trs = "".join(
             f"<tr><td><a href='/block/{r['height']}'>{r['height']}</a></td><td>{ts(r['time'])}</td>"
@@ -534,7 +594,7 @@ Bitcoin balance at that block exists 1:1 on BTQ. The first BTQ block is {FORK_HE
     def tx(self, con, txid):
         t = con.execute("SELECT * FROM txs WHERE txid=?", (txid.lower(),)).fetchone()
         if not t:
-            return None
+            return self.mempool_tx(txid.lower())
         d = json.loads(t["data"])
         if t["coinbase"]:
             ins = "<tr><td colspan=2><span class='tag'>coinbase</span> new coins (block reward + fees)</td></tr>"
@@ -606,6 +666,53 @@ Bitcoin balance at that block exists 1:1 on BTQ. The first BTQ block is {FORK_HE
 <p class="muted">Transactions from before the fork are Bitcoin history and are not listed in v1.</p></div>"""
         return self.page("Address", body, refresh=refresh)
 
+    def mempool_tx(self, txid):
+        if len(txid) != 64 or any(c not in "0123456789abcdef" for c in txid):
+            return None
+        mp = {r["txid"]: r for r in (self.mempool() or [])}
+        if txid not in mp:
+            return None
+        try:
+            d = self.rpc.call("getrawtransaction", txid, True)
+        except Exception:
+            return None
+        e = mp[txid]
+        ins = "".join(f"<tr><td class='mono'><a href='/tx/{esc(i.get('txid', ''))}'>{esc(i.get('txid', '')[:16])}…</a>:{esc(i.get('vout'))}</td></tr>"
+                      for i in d["vin"])
+        outs = ""
+        total = 0
+        for o in d["vout"]:
+            spk = o["scriptPubKey"]
+            a = spk.get("address")
+            v = sats(o["value"])
+            total += v
+            i = address_info(a) if a else None
+            qtag = " <span class='tag q'>quantum</span>" if i and i[0] == "quantum" else ""
+            outs += f"<tr><td>{addr_link(a, spk.get('type'))}{qtag}</td><td class='num'>{fmt(v)}</td></tr>"
+        body = f"""<div class="card"><h1>Transaction <span class="tag">unconfirmed</span></h1><table class="kv">
+<tr><td>Transaction id</td><td class="mono">{esc(txid)}</td></tr>
+<tr><td>Status</td><td>Waiting for the next block (in the node's mempool since {ts(e['time']) if e['time'] else '-'})</td></tr>
+<tr><td>Size / vsize</td><td>{esc(d.get('size'))} B / {esc(d.get('vsize'))} vB</td></tr>
+<tr><td>Total output</td><td>{fmt(total)}</td></tr>
+<tr><td>Fee</td><td>{fmt(e['fee']) if e['fee'] is not None else '-'}</td></tr></table></div>
+<div class="card grid" style="grid-template-columns:1fr 1fr">
+<div><h2>Inputs</h2><table>{ins}</table></div><div><h2>Outputs</h2><table>{outs}</table></div></div>"""
+        return self.page("Transaction", body, refresh=30)
+
+    def mempool_page(self):
+        rows = self.mempool()
+        if rows is None:
+            body = "<div class='card'><h1>Unconfirmed transactions</h1><p>The node did not answer.</p></div>"
+            return self.page("Unconfirmed", body, refresh=30)
+        trs = "".join(f"<tr><td class='mono'><a href='/tx/{r['txid']}'>{esc(r['txid'])}</a></td>"
+                      f"<td>{ts(r['time']) if r['time'] else '-'}</td><td class='num'>{esc(r['vsize'])}</td>"
+                      f"<td class='num'>{fmt(r['fee'])}</td></tr>" for r in rows[:500]) \
+            or "<tr><td colspan=4 class='muted'>No unconfirmed transactions right now.</td></tr>"
+        body = f"""<div class="card"><h1>Unconfirmed transactions ({len(rows)})</h1>
+<p class="muted">Transactions the node has accepted and that wait for the next block. The page refreshes every 30 seconds.</p>
+<table><tr><th>Transaction</th><th>Seen</th><th class="num">vsize</th><th class="num">Fee</th></tr>{trs}</table></div>"""
+        return self.page("Unconfirmed", body, refresh=30)
+
     def search(self, con, q):
         q = q.strip()
         if not q:
@@ -616,6 +723,8 @@ Bitcoin balance at that block exists 1:1 on BTQ. The first BTQ block is {FORK_HE
             if con.execute("SELECT 1 FROM blocks WHERE hash=?", (q.lower(),)).fetchone():
                 return ("redirect", f"/block/{q.lower()}")
             if con.execute("SELECT 1 FROM txs WHERE txid=?", (q.lower(),)).fetchone():
+                return ("redirect", f"/tx/{q.lower()}")
+            if any(r["txid"] == q.lower() for r in (self.mempool() or [])):
                 return ("redirect", f"/tx/{q.lower()}")
             return ("page", self.page("Not found", f"<div class='card'><h1>Not found</h1><p class='mono'>{esc(q)}</p>"
                                       f"<p>No BTQ block or transaction with this hash (v1 indexes blocks from {FORK_HEIGHT}).</p></div>"))
@@ -630,7 +739,10 @@ Bitcoin balance at that block exists 1:1 on BTQ. The first BTQ block is {FORK_HE
             return {"tip": self.indexer.tip, "indexer": self.indexer.status,
                     "address_index": ({"height": self.addr_index.height, "addresses": self.addr_index.addresses}
                                       if self.addr_index else None),
-                    "blocks": con.execute("SELECT COUNT(*) FROM blocks").fetchone()[0]}
+                    "blocks": con.execute("SELECT COUNT(*) FROM blocks").fetchone()[0],
+                    "quantum": self.quantum_stats(con)}
+        if parts[1:] == ["mempool"]:
+            return {"transactions": self.mempool()}
         if len(parts) == 3 and parts[1] == "address":
             a = parts[2]
             info = address_info(a)
@@ -677,6 +789,8 @@ def make_handler(app, log):
                     res = app.home(con)
                 elif path.startswith("/block/"):
                     res = app.block(con, path[7:])
+                elif path == "/mempool":
+                    res = app.mempool_page()
                 elif path.startswith("/tx/"):
                     res = app.tx(con, path[4:])
                 elif path.startswith("/address/"):
