@@ -1,4 +1,4 @@
-Bitcoin Qnics (BTQ) node: installation guide
+Bitcoin Qnics (BQN) node: installation guide
 ==============================================
 
 Bitcoin Qnics is a hard fork of Bitcoin at block 979 500 by AI Byte Consult Ltd.
@@ -7,7 +7,7 @@ Bitcoin Qnics is a hard fork of Bitcoin at block 979 500 by AI Byte Consult Ltd.
 - From block 979 500 the chain has its own rules: replay protection
   (SIGHASH_FORKID), difficulty adjusted every block, and quantum-resistant
   ML-DSA-44 (NIST FIPS 204) signatures on bc1z... addresses.
-- Proof of work is SHA-256, as in Bitcoin. Block reward 3.125 BTQ.
+- Proof of work is SHA-256, as in Bitcoin. Block reward 3.125 BQN.
 - Explorer: https://explorer.aibyteconsult.com/
 
 This package contains the node (bitcoind), its command-line tool (bitcoin-cli),

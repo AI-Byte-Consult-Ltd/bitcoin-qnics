@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""BTQ block relay, server side.
+"""BQN block relay, server side.
 
 Lets the mining node (behind a NAT, e.g. a phone hotspot) hand its new blocks to
 the public server's node without opening the P2P port to everyone. Plain Python
@@ -46,7 +46,7 @@ def rpc(args, method, *params):
 
 def make_handler(args, token_hash):
     class H(BaseHTTPRequestHandler):
-        server_version = "BTQRelay/1"
+        server_version = "BQNRelay/1"
 
         def log_message(self, f, *a):
             pass
@@ -93,7 +93,7 @@ def make_handler(args, token_hash):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="BTQ block relay (server side)")
+    ap = argparse.ArgumentParser(description="BQN block relay (server side)")
     ap.add_argument("--datadir", required=True)
     ap.add_argument("--rpcurl", default="http://127.0.0.1:8432/")
     ap.add_argument("--rpcuser")

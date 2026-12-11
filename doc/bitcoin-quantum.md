@@ -35,9 +35,9 @@ Built and covered by tests (`src/test/btq_fork_tests.cpp`,
       `SIGHASH_FORKID` (0x40):
   - legacy and segwit v0 (ECDSA): the 32-bit hash type the signature hash
     commits to is `sighash_byte | (BTQ_FORK_ID << 8)` with
-    `BTQ_FORK_ID = 0x425451` ("BTQ");
+    `BTQ_FORK_ID = 0x425451` ("BQN");
   - Taproot (Schnorr): 65-byte signatures with the 0x40 bit, hashed with the
-    tagged hash `BTQ/TapSighash` instead of `TapSighash`;
+    tagged hash `BQN/TapSighash` instead of `TapSighash`;
   - a Bitcoin-signed transaction is invalid on Bitcoin Qnics, a Bitcoin
     Quantum-signed transaction is invalid on Bitcoin.
 - [x] **Clean split and start difficulty**: the fork block needs 1/1000 of
@@ -77,7 +77,7 @@ Built and covered by tests (`src/test/btq_fork_tests.cpp`,
   - Spend: witness exactly `[signature, public key]`: signature 2420 bytes
     (hash type DEFAULT) or 2421 (hash type byte appended), public key 1312
     bytes. About 3.7 KB of witness, ~975 vbytes per input (P2WPKH: ~68).
-  - Message: the BIP341 signature hash with the `BTQ/TapSighash` tag, spend
+  - Message: the BIP341 signature hash with the `BQN/TapSighash` tag, spend
     type 4 (`ext_flag = 2`), `SIGHASH_FORKID` implied (writing it, or a 0x00
     byte, is invalid so each signature has one encoding). ML-DSA-44 context
     string `BitcoinQuantum/tx/v1`. Hedged signing (fresh randomness).

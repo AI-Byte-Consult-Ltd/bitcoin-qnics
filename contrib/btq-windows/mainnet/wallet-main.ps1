@@ -1,4 +1,4 @@
-﻿# Bitcoin Quantum: open the web wallet and show its address for phones on the same Wi-Fi.
+﻿# Bitcoin Qnics: open the web wallet and show its address for phones on the same Wi-Fi.
 $ErrorActionPreference = "Continue"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path

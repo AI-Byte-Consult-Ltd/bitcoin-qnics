@@ -7,4 +7,4 @@ KEY="$HERE/quantum-key.json"
 ADDR=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["address"])' "$KEY")
 echo "Address: $ADDR"
 echo "Height:  $("${CLI[@]}" getblockcount) (fork at 979 500)"
-echo "Balance: $("${CLI[@]}" scantxoutset start "[\"addr($ADDR)\"]" | python3 -c 'import json,sys; print(json.load(sys.stdin)["total_amount"])') BTQ (mining rewards spendable after 100 blocks)"
+echo "Balance: $("${CLI[@]}" scantxoutset start "[\"addr($ADDR)\"]" | python3 -c 'import json,sys; print(json.load(sys.stdin)["total_amount"])') BQN (mining rewards spendable after 100 blocks)"

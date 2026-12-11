@@ -762,7 +762,7 @@ Bitcoin balance at that block exists 1:1 on BQN. The first BQN block is {FORK_HE
 
 def make_handler(app, log):
     class H(BaseHTTPRequestHandler):
-        server_version = "BTQExplorer/1"
+        server_version = "BQNExplorer/1"
 
         def log_message(self, f, *a):
             pass

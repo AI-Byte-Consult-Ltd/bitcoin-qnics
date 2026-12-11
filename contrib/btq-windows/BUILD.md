@@ -1,6 +1,6 @@
-# Bitcoin Quantum test network package for Windows
+# Bitcoin Qnics test network package for Windows
 
-Scripts and a Russian guide (`README-RU.txt`) for mining the Bitcoin Quantum
+Scripts and a Russian guide (`README-RU.txt`) for mining the Bitcoin Qnics
 test network (`-chain=btqtest`) on a Windows laptop CPU.
 
 Build (cross-compiled on Ubuntu 24.04 with `g++-mingw-w64-x86-64-posix`):

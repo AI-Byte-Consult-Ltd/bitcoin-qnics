@@ -10,16 +10,16 @@ talks to one Bitcoin Qnics node. Status: **prototype, tested on regtest only**
 - Shows the bc1z address of that key (witness v2, program = SHA256(public key)),
   its spendable, immature (mined, < 100 confirmations) and pending balance, and
   the last outputs it received.
-- Sends BTQ to any address of the network, or the whole balance.
+- Sends BQN to any address of the network, or the whole balance.
 - Keeps the key on the device only encrypted with the wallet password.
 - English or Russian: the browser's language, or the switch at the top (saved).
-- Moves BTQ from old Bitcoin addresses to the wallet's bc1z address (below).
+- Moves BQN from old Bitcoin addresses to the wallet's bc1z address (below).
 
 ## Moving coins from old Bitcoin addresses
 
-Every Bitcoin balance at block 979 499 exists on BTQ at the same address and stays
+Every Bitcoin balance at block 979 499 exists on BQN at the same address and stays
 spendable with the old key; moving it to bc1z is optional and protects it with
-ML-DSA-44. In the wallet card "Перенести BTQ со старого адреса Bitcoin":
+ML-DSA-44. In the wallet card "Перенести BQN со старого адреса Bitcoin":
 
 - Input: a WIF private key (compressed: P2PKH, P2WPKH, P2SH-P2WPKH and P2TR are
   checked; uncompressed: P2PKH), or a BIP39 seed phrase of 12-24 words with an
@@ -39,10 +39,10 @@ ML-DSA-44. In the wallet card "Перенести BTQ со старого адр
     coin is unspent, mature and belongs to that key and type; builds one transaction
     moving everything to `to`, which must be a quantum (bc1z) address; returns the
     signature hashes: ECDSA with SIGHASH_ALL|FORKID (BIP143 for segwit v0), Schnorr
-    with SIGHASH_DEFAULT|FORKID under the BTQ Taproot tag.
+    with SIGHASH_DEFAULT|FORKID under the BQN Taproot tag.
   - `api/legacy/send {tx, inputs, signatures}`: builds scriptSig / witness and
     broadcasts through the normal mempool checks.
-- Signatures without SIGHASH_FORKID are invalid on BTQ, and BTQ signatures are invalid
+- Signatures without SIGHASH_FORKID are invalid on BQN, and BQN signatures are invalid
   on Bitcoin, so the move does not touch the coins on the Bitcoin network.
 - Tests: `test/functional/feature_btq_webwallet_legacy.py` (all five address/key
   types in one transaction, refusals: non-quantum destination, coin of another key,
@@ -115,8 +115,8 @@ broadcast a transaction that already passes consensus):
 ## 24 words and the origami paper wallet
 
 The 32-byte key can be written as 24 words: the BIP39 English list and checksum
-over the key itself (no PBKDF2). The words are the key, so they restore a BTQ wallet
-but are not a Bitcoin seed phrase, and a Bitcoin seed phrase does not open a BTQ
+over the key itself (no PBKDF2). The words are the key, so they restore a BQN wallet
+but are not a Bitcoin seed phrase, and a Bitcoin seed phrase does not open a BQN
 wallet. The wallet shows the words when it creates a key and restores from words or
 from the 64-character key.
 
@@ -132,7 +132,7 @@ inside the folded figure, the address QR outside on its back. See
 - `test/functional/feature_btq_webwallet.py`: static files, address, balance,
   maturity, prepare, wrong-signature rejection, signed spend mined, send-all.
 - Manual end-to-end on regtest in headless Chromium: create wallet, mine to it,
-  send 12.5 BTQ, send all; both spends were accepted and mined.
+  send 12.5 BQN, send all; both spends were accepted and mined.
 - Manual end-to-end of the password (11.12.2026, headless Chromium, regtest):
   short and mismatched passwords refused; localStorage holds only the vault;
   wrong password refused, right one opens the same address; send after unlock

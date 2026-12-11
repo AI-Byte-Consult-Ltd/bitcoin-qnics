@@ -4,7 +4,7 @@ Bitcoin Qnics (BQN): Quantum-Proof Bitcoin
 Name: the coin was called "Bitcoin Quantum" (BTQ) during development and
 was renamed to **Bitcoin Qnics**, ticker **BQN**, on 2026-12-12. Only the
 public name changed: consensus, addresses (bc1z...), network magic, ports,
-data directories and internal identifiers (btq-*, BTQ_*, the BTQ/TapSighash
+data directories and internal identifiers (btq-*, BTQ_*, the BQN/TapSighash
 tag) stay as they are.
 
 **Bitcoin Qnics** is an independent hard fork of Bitcoin Core maintained by

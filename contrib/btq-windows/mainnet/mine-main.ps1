@@ -1,4 +1,4 @@
-﻿# Bitcoin Quantum mainnet: CPU mining on several threads to your quantum address.
+﻿# Bitcoin Qnics mainnet: CPU mining on several threads to your quantum address.
 param([int]$Threads = 4)
 $ErrorActionPreference = "Continue"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -35,7 +35,7 @@ try {
         $h = [int](BtqCli getblockcount)
         if ($h -gt $last) {
             $info = BtqCliJson getmininginfo
-            Write-Host ("{0}  Блок {1}! Награда 3.125 BTQ. Сложность {2:G4}" -f (Get-Date -Format "HH:mm:ss"), $h, $info.difficulty) -ForegroundColor Green
+            Write-Host ("{0}  Блок {1}! Награда 3.125 BQN. Сложность {2:G4}" -f (Get-Date -Format "HH:mm:ss"), $h, $info.difficulty) -ForegroundColor Green
             $last = $h
         } else { Write-Host -NoNewline "." }
     }

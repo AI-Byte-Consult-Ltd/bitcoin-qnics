@@ -1,4 +1,4 @@
-# Bitcoin Quantum: CPU mining on several threads to your quantum (bc1z...) address.
+# Bitcoin Qnics: CPU mining on several threads to your quantum (bc1z...) address.
 param([string]$Data, [int]$Threads = 4)
 $ErrorActionPreference = "Continue"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
