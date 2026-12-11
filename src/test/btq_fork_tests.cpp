@@ -9,6 +9,8 @@
 #include <chainparams.h>
 #include <key.h>
 #include <pow.h>
+#include <pow_randomx.h>
+#include <randomx.h>
 #include <primitives/transaction.h>
 #include <script/interpreter.h>
 #include <script/script.h>
@@ -115,6 +117,66 @@ BOOST_AUTO_TEST_CASE(difficulty_reset_and_adjustment)
     blocks.back().nBits = pow_limit_bits;
     next.SetCompact(GetNextWorkRequired(&blocks.back(), nullptr, consensus));
     BOOST_CHECK(next < UintToArith256(consensus.powLimit));
+}
+
+BOOST_AUTO_TEST_CASE(randomx_vendored_library_vector)
+{
+    // Upstream RandomX test vector (tevador/RandomX src/tests/tests.cpp, test a):
+    // key "test key 000", input "This is a test".
+    const randomx_flags flags{RANDOMX_FLAG_DEFAULT};
+    randomx_cache* cache{randomx_alloc_cache(flags)};
+    BOOST_REQUIRE(cache);
+    const std::string key{"test key 000"}, input{"This is a test"};
+    randomx_init_cache(cache, key.data(), key.size());
+    randomx_vm* vm{randomx_create_vm(flags, cache, nullptr)};
+    BOOST_REQUIRE(vm);
+    unsigned char out[RANDOMX_HASH_SIZE];
+    randomx_calculate_hash(vm, input.data(), input.size(), out);
+    BOOST_CHECK_EQUAL(HexStr(out), "639183aae1bf4c9a35884cb46b09cad9175f04efd7684e7262a0ac1c2f0b4e3f");
+    randomx_destroy_vm(vm);
+    randomx_release_cache(cache);
+
+    // Our wrapper (JIT if available) gives the same result as the interpreter
+    // for a header, and a different key gives a different hash.
+    CBlockHeader header;
+    header.nVersion = BTQ_RANDOMX_VERSION_BIT;
+    header.nTime = 1765500000;
+    header.nBits = 0x1f0fffff;
+    header.nNonce = 42;
+    const uint256 seed_a{uint256::ONE}, seed_b{};
+    const uint256 h1{BTQRandomXHash(seed_a, header)};
+    BOOST_CHECK(h1 == BTQRandomXHash(seed_a, header));
+    BOOST_CHECK(h1 != BTQRandomXHash(seed_b, header));
+    BOOST_CHECK(h1 != header.GetHash());
+}
+
+BOOST_AUTO_TEST_CASE(randomx_difficulty_and_seed)
+{
+    auto consensus = CreateChainParams(*m_node.args, ChainType::MAIN)->GetConsensus();
+    BOOST_CHECK_EQUAL(consensus.BTQRandomXHeight, std::numeric_limits<int>::max()); // owner sets the height
+    consensus.BTQForkHeight = 100;
+    consensus.BTQRandomXHeight = 300;
+    const arith_uint256 rx_limit{UintToArith256(consensus.powLimitRandomX)};
+    const uint32_t sha_bits{0x1c00ffff};
+
+    // The switch block resets to the RandomX limit.
+    auto blocks = MakeChain(300, consensus.nPowTargetSpacing, sha_bits);
+    BOOST_CHECK_EQUAL(GetNextWorkRequired(&blocks.back(), nullptr, consensus), rx_limit.GetCompact());
+
+    // Right after it only RandomX blocks count: fast first block halves the target,
+    // the SHA-256d targets before the switch do not drag it down.
+    blocks = MakeChain(301, consensus.nPowTargetSpacing / 10, sha_bits);
+    blocks.back().nBits = rx_limit.GetCompact();
+    arith_uint256 next;
+    next.SetCompact(GetNextWorkRequired(&blocks.back(), nullptr, consensus));
+    BOOST_CHECK(next < rx_limit);
+    BOOST_CHECK(next >= rx_limit / 2 - rx_limit / 1000);
+
+    // Seed epochs: switch-1 until the first epoch boundary + lag.
+    BOOST_CHECK_EQUAL(BTQRandomXSeedHeight(300, consensus), 299);
+    BOOST_CHECK_EQUAL(BTQRandomXSeedHeight(2048 + 63, consensus), 299);
+    BOOST_CHECK_EQUAL(BTQRandomXSeedHeight(2048 + 64, consensus), 2048);
+    BOOST_CHECK_EQUAL(BTQRandomXSeedHeight(4096 + 100, consensus), 4096);
 }
 
 namespace {

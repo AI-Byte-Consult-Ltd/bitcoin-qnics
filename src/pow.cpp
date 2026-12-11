@@ -19,7 +19,10 @@ unsigned int GetBTQNextWorkRequired(const CBlockIndex* pindexLast, const Consens
     assert(pindexLast != nullptr);
     const int height{pindexLast->nHeight + 1};
     assert(params.BTQForkActive(height));
-    const arith_uint256 pow_limit{UintToArith256(params.powLimit)};
+    // From the RandomX switch the target is in RandomX hashes: its own limit,
+    // and only RandomX blocks count in the average.
+    const bool randomx{params.BTQRandomXActive(height)};
+    const arith_uint256 pow_limit{UintToArith256(randomx ? params.powLimitRandomX : params.powLimit)};
 
     // The fork block lowers the difficulty. Hash power on the new chain starts
     // near zero, so keeping Bitcoin's difficulty would stall it; starting at
@@ -28,6 +31,7 @@ unsigned int GetBTQNextWorkRequired(const CBlockIndex* pindexLast, const Consens
     // last difficulty (0: the minimum). Either way the fork block is invalid
     // for Bitcoin nodes (wrong nBits), so the two chains split cleanly.
     if (params.fPowNoRetargeting) return pow_limit.GetCompact();
+    if (randomx && height == params.BTQRandomXHeight) return pow_limit.GetCompact();
     if (height == params.BTQForkHeight) {
         if (params.nBTQForkDifficultyDivisor <= 0) return pow_limit.GetCompact();
         arith_uint256 target;
@@ -41,7 +45,8 @@ unsigned int GetBTQNextWorkRequired(const CBlockIndex* pindexLast, const Consens
     // Per-block adjustment: average target over the last `window` blocks
     // (only blocks at or above the fork height), scaled by how long those
     // blocks actually took versus the target spacing.
-    const int64_t window{std::min<int64_t>(params.nBTQDAAWindow, height - params.BTQForkHeight)};
+    const int start{randomx ? params.BTQRandomXHeight : params.BTQForkHeight};
+    const int64_t window{std::min<int64_t>(params.nBTQDAAWindow, height - start)};
     const CBlockIndex* first{pindexLast->GetAncestor(pindexLast->nHeight - window)};
     assert(first);
 

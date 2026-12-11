@@ -153,6 +153,15 @@ struct Params {
      * can be rewritten from before it).
      */
     std::map<int, uint256> BTQCheckpoints;
+    /**
+     * Bitcoin Qnics proof of work for ordinary computers: RandomX instead of
+     * SHA-256d from this height (see pow_randomx.h), with its own limit and a
+     * difficulty reset to that limit at the switch block.
+     * std::numeric_limits<int>::max() = never.
+     */
+    int BTQRandomXHeight{std::numeric_limits<int>::max()};
+    uint256 powLimitRandomX;
+    bool BTQRandomXActive(int height) const { return BTQForkActive(height) && height >= BTQRandomXHeight; }
     std::chrono::seconds PowTargetSpacing() const
     {
         return std::chrono::seconds{nPowTargetSpacing};

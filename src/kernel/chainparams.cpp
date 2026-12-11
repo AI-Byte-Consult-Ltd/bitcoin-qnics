@@ -141,6 +141,12 @@ public:
             {979500, uint256{"000000009806ca6ddbe1528ba1ff93bb5425c3f0f6d06123a2755de433e17931"}},
             {979540, uint256{"000000001ac42e9d605d0248916eab1b4699b2a1d104efb0238ca266a46cac2f"}},
         };
+        // RandomX proof of work (owner's decision 2026-12-12, «mining for
+        // ordinary people»): switch height set by the owner; never until then.
+        consensus.BTQRandomXHeight = std::numeric_limits<int>::max();
+        // ~4096 RandomX hashes per block at the start: a few seconds to a
+        // minute on one laptop; the per-block adjustment takes it from there.
+        consensus.powLimitRandomX = uint256{"000fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"};
         consensus.fPowAllowMinDifficultyBlocks = false;
         consensus.enforce_BIP94 = false;
         consensus.fPowNoRetargeting = false;
@@ -725,6 +731,8 @@ public:
         // Quantum signatures default to the fork height on regtest.
         consensus.BTQQuantumHeight = opts.btq_quantum_height.value_or(consensus.BTQForkHeight);
         consensus.BTQCheckpoints = opts.btq_checkpoints;
+        if (opts.btq_randomx_height) consensus.BTQRandomXHeight = *opts.btq_randomx_height;
+        consensus.powLimitRandomX = uint256{"7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"};
         consensus.fPowNoRetargeting = true;
 
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].bit = 28;
