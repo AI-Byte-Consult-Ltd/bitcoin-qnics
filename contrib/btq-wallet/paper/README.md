@@ -1,10 +1,11 @@
 # Bitcoin Quantum origami paper wallet
 
 `btq-paper-wallet.html` is a single offline page. It makes a new key (or takes an
-existing one), and prints two A4 sheets:
+existing one), and prints two A4 sheets (or one: the square with small folding
+diagrams under it):
 
 1. a 200 mm square to cut out, with fold lines. Folded, it becomes an animal
-   (cat, fox, dog, bear, pig). The 24 secret words and the key end up **inside**
+   (cat, fox, dog, bear, pig, koala, kangaroo). The 24 secret words and the key end up **inside**
    the figure, under at least two layers of paper on each side; the QR code of the
    receive address ends up **outside**, on the back of the figure;
 2. the folding steps and the address (no secrets).

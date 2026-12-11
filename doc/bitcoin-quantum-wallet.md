@@ -58,7 +58,7 @@ wallet. The wallet shows the words when it creates a key and restores from words
 from the 64-character key.
 
 `contrib/btq-wallet/paper/btq-paper-wallet.html` is an offline page that prints a
-paper wallet as an origami animal (cat, fox, dog, bear, pig): the words end up
+paper wallet as an origami animal (cat, fox, dog, bear, pig, koala, kangaroo): the words end up
 inside the folded figure, the address QR outside on its back. See
 `contrib/btq-wallet/paper/README.md`.
 
