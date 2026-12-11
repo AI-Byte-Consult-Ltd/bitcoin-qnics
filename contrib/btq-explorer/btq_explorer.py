@@ -36,7 +36,8 @@ FORK_HEIGHT = 979500          # first Bitcoin Quantum block (--fork-height for t
 HRP = "bc"                    # bech32 prefix (--hrp for test chains)
 NAME = "BTQ Explorer"
 FULL_NAME = "Bitcoin Quantum Explorer"
-FOOTER = "AI Byte Consult Ltd · independent fork, not affiliated with Bitcoin Core"
+FOOTER = ("NICS AI ECOSYSTEM powered by AI Byte Consult Ltd"
+          "<br><small>Bitcoin Quantum · independent fork, not affiliated with Bitcoin Core</small>")
 READ_ONLY_METHODS = {
     "getblockchaininfo", "getblockcount", "getblockhash", "getblock",
     "getmininginfo", "getnetworkinfo", "scantxoutset", "getrawmempool",

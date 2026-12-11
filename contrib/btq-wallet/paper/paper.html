@@ -26,6 +26,8 @@
     .noprint { display:none !important; }
     #pages svg.page { width:210mm; height:297mm; margin:0; border-radius:0; page-break-after:always; break-after:page; }
   }
+  .site-foot { color:#888; font-size:12px; text-align:center; margin:24px 0; }
+  @media print { .site-foot { display:none; } }
 </style>
 </head>
 <body>
@@ -52,6 +54,7 @@
     </div>
   </div>
   <div id="pages"></div>
+  <footer class="site-foot">NICS AI ECOSYSTEM powered by AI Byte Consult Ltd<br>Bitcoin Quantum · MIT</footer>
 </main>
 <!--SCRIPTS-->
 </body>
