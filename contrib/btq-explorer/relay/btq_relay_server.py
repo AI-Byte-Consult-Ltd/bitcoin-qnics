@@ -8,12 +8,14 @@ stdlib. Listens on 127.0.0.1 only; put it behind the HTTPS reverse proxy.
   GET  /relay/height        -> {"height": n, "hash": "..."}   (token required)
   POST /relay/block         body = raw block hex -> submitblock result
 
-Every request needs "Authorization: Bearer <token>", the token read from
---token-file (keep it out of git). Only getblockcount, getblockhash and
+Every request needs "Authorization: Bearer <token>". The server holds either
+the token itself (--token-file, keep it out of git) or only its SHA-256
+(--token-sha256, not secret), so the token never has to be typed on the server. Only getblockcount, getblockhash and
 submitblock are called on the node.
 """
 import argparse
 import base64
+import hashlib
 import hmac
 import json
 import os
@@ -42,7 +44,7 @@ def rpc(args, method, *params):
     return data["result"]
 
 
-def make_handler(args, token):
+def make_handler(args, token_hash):
     class H(BaseHTTPRequestHandler):
         server_version = "BTQRelay/1"
 
@@ -59,7 +61,9 @@ def make_handler(args, token):
 
         def authorized(self):
             got = self.headers.get("Authorization", "")
-            return got.startswith("Bearer ") and hmac.compare_digest(got[7:].encode(), token.encode())
+            if not got.startswith("Bearer "):
+                return False
+            return hmac.compare_digest(hashlib.sha256(got[7:].strip().encode()).hexdigest(), token_hash)
 
         def do_GET(self):
             if not self.authorized():
@@ -94,15 +98,22 @@ def main():
     ap.add_argument("--rpcurl", default="http://127.0.0.1:8432/")
     ap.add_argument("--rpcuser")
     ap.add_argument("--rpcpassword")
-    ap.add_argument("--token-file", required=True)
+    ap.add_argument("--token-file", help="file with the token")
+    ap.add_argument("--token-sha256", help="hex SHA-256 of the token (instead of --token-file)")
     ap.add_argument("--bind", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8481)
     args = ap.parse_args()
-    with open(args.token_file, encoding="ascii") as f:
-        token = f.read().strip()
-    if len(token) < 32:
-        raise SystemExit("token too short (need 32+ characters)")
-    ThreadingHTTPServer((args.bind, args.port), make_handler(args, token)).serve_forever()
+    if args.token_file:
+        with open(args.token_file, encoding="ascii") as f:
+            token = f.read().strip()
+        if len(token) < 32:
+            raise SystemExit("token too short (need 32+ characters)")
+        token_hash = hashlib.sha256(token.encode()).hexdigest()
+    elif args.token_sha256 and len(args.token_sha256) == 64:
+        token_hash = args.token_sha256.lower()
+    else:
+        raise SystemExit("give --token-file or --token-sha256 (64 hex)")
+    ThreadingHTTPServer((args.bind, args.port), make_handler(args, token_hash)).serve_forever()
 
 
 if __name__ == "__main__":

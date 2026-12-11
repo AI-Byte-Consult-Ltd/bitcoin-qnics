@@ -4,6 +4,7 @@
 # file COPYING or http://www.opensource.org/licenses/mit-license.php.
 """BTQ block relay (contrib/btq-explorer/relay): blocks of a node that accepts
 no connections reach a second node over the token-protected HTTP relay."""
+import hashlib
 import os
 import subprocess
 import sys
@@ -38,7 +39,7 @@ class BTQRelayTest(BitcoinTestFramework):
         srv = subprocess.Popen([sys.executable, os.path.join(relay, "btq_relay_server.py"),
                                 "--datadir", os.path.join(server.datadir_path, "regtest"),
                                 "--rpcurl", f"http://127.0.0.1:{urllib.parse.urlparse(server.url).port}/",
-                                "--token-file", token, "--port", str(port)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                "--token-sha256", hashlib.sha256(b"t" * 40).hexdigest(), "--port", str(port)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         push = None
         try:
             time.sleep(1)
