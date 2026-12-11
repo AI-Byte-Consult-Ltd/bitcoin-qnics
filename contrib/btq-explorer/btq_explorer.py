@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""BTQ Explorer - a small, self-contained block explorer for Bitcoin Quantum.
+"""BQN Explorer - a small, self-contained block explorer for Bitcoin Qnics.
 
 Plain Python 3 standard library. Talks to a local bitcoind only over JSON-RPC
 (cookie file or rpcuser/rpcpassword). Read-only: it calls only the RPC methods
 listed in READ_ONLY_METHODS. It never touches wallets or keys.
 
-  * Indexer thread: stores every BTQ block from the fork height onward in SQLite
+  * Indexer thread: stores every BQN block from the fork height onward in SQLite
     (blocks, transactions with resolved inputs, per-address balance changes).
   * Address balances: the node's scantxoutset over the full UTXO set (this
-    includes coins inherited 1:1 at the fork), cached; later BTQ blocks are
+    includes coins inherited 1:1 at the fork), cached; later BQN blocks are
     applied on top from the index, so a cached scan stays exact.
   * Web pages: home, block, transaction, address, search.
 
@@ -32,10 +32,10 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, urlparse
 
-FORK_HEIGHT = 979500          # first Bitcoin Quantum block (--fork-height for test chains)
+FORK_HEIGHT = 979500          # first Bitcoin Qnics block (--fork-height for test chains)
 HRP = "bc"                    # bech32 prefix (--hrp for test chains)
-NAME = "BTQ Explorer"
-FULL_NAME = "Bitcoin Quantum Explorer"
+NAME = "BQN Explorer"
+FULL_NAME = "Bitcoin Qnics (BQN) · Quantum-Proof Bitcoin"
 FOOTER = "NICS AI ECOSYSTEM powered by AI Byte Consult Ltd · independent fork, not affiliated with Bitcoin Core"
 READ_ONLY_METHODS = {
     "getblockchaininfo", "getblockcount", "getblockhash", "getblock",
@@ -233,7 +233,7 @@ def fmt(s):
     neg = s < 0
     s = abs(int(s))
     txt = f"{s // 100_000_000:,}.{s % 100_000_000:08d}".replace(",", " ")
-    return ("-" if neg else "") + txt + " BTQ"
+    return ("-" if neg else "") + txt + " BQN"
 
 
 # ---------------------------------------------------------------- indexer
@@ -458,10 +458,10 @@ class App:
         self.addr_index = addr_index
 
     def quantum_stats(self, con):
-        """BTQ held on quantum (witness v2, bc1z…) addresses and the share of all coins.
+        """BQN held on quantum (witness v2, bc1z…) addresses and the share of all coins.
 
         Cached for 60 s. With the full address index: index at its base height plus
-        BTQ changes after it; without it, only outputs created since the fork."""
+        BQN changes after it; without it, only outputs created since the fork."""
         now = time.time()
         c = getattr(self, "_qcache", None)
         if c and now - c[0] < 60:
@@ -532,8 +532,8 @@ class App:
         mp = self.mempool()
         stats = f"""<div class="card"><div class="grid">
 <div class="stat">Height<b>{esc(tip if tip is not None else '-')}</b></div>
-<div class="stat">BTQ blocks<b>{nblocks}</b></div>
-<div class="stat">BTQ transactions<b>{ntx}</b></div>
+<div class="stat">BQN blocks<b>{nblocks}</b></div>
+<div class="stat">BQN transactions<b>{ntx}</b></div>
 <div class="stat">Difficulty<b>{esc(f'{diff:g}' if diff is not None else '-')}</b></div>
 <div class="stat">Unconfirmed<b><a href="/mempool">{len(mp) if mp is not None else '-'}</a></b></div>
 </div>
@@ -542,8 +542,8 @@ class App:
 <div class="stat">Quantum addresses<b>{q['addresses']}</b></div>
 <div class="stat">Share of all coins<b>{(f"{q['share'] * 100:.6f} %") if q['share'] is not None else '-'}</b></div>
 </div><p class="muted">Quantum-protected = coins on bc1z… addresses (ML-DSA-44, witness v2). All other coins, including every
-balance carried over from Bitcoin, stay spendable with their old keys; their owners can move them to a bc1z… address at any time.</p><p class="muted">Indexer: {esc(self.indexer.status)}.{(' Address index: ' + format(self.addr_index.addresses, ',') + ' addresses at block ' + str(self.addr_index.height) + '.') if self.addr_index else ''} Bitcoin Quantum forked from Bitcoin at block {FORK_HEIGHT - 1:,}; every
-Bitcoin balance at that block exists 1:1 on BTQ. The first BTQ block is {FORK_HEIGHT:,}{(' (parent ' + esc(first['prev']) + ')') if first else ''}.</p></div>"""
+balance carried over from Bitcoin, stay spendable with their old keys; their owners can move them to a bc1z… address at any time.</p><p class="muted">Indexer: {esc(self.indexer.status)}.{(' Address index: ' + format(self.addr_index.addresses, ',') + ' addresses at block ' + str(self.addr_index.height) + '.') if self.addr_index else ''} Bitcoin Qnics forked from Bitcoin at block {FORK_HEIGHT - 1:,}; every
+Bitcoin balance at that block exists 1:1 on BQN. The first BQN block is {FORK_HEIGHT:,}{(' (parent ' + esc(first['prev']) + ')') if first else ''}.</p></div>"""
         trs = "".join(
             f"<tr><td><a href='/block/{r['height']}'>{r['height']}</a></td><td>{ts(r['time'])}</td>"
             f"<td class='num'>{r['ntx']}</td><td class='num'>{fmt(r['reward'])}</td>"
@@ -560,7 +560,7 @@ Bitcoin balance at that block exists 1:1 on BTQ. The first BTQ block is {FORK_HE
         if not r:
             if key.isdigit() and int(key) < FORK_HEIGHT:
                 return self.page("Block", f"<div class='card'><h1>Block {esc(key)}</h1><p>This is a Bitcoin block from before the fork. "
-                                 f"BTQ Explorer v1 indexes Bitcoin Quantum blocks from {FORK_HEIGHT} onward; balances from earlier blocks "
+                                 f"BQN Explorer v1 indexes Bitcoin Qnics blocks from {FORK_HEIGHT} onward; balances from earlier blocks "
                                  f"are included on address pages.</p></div>")
             return None
         txs = con.execute("SELECT txid, coinbase, fee, data FROM txs WHERE height=? ORDER BY idx", (r["height"],)).fetchall()
@@ -638,11 +638,11 @@ Bitcoin balance at that block exists 1:1 on BTQ. The first BTQ block is {FORK_HE
                                 (addr, scan["height"])).fetchone()[0]
             bal = f"<b style='font-size:22px'>{fmt(scan['total'] + later)}</b>"
             if source == "index":
-                note = (f"Full address index at block {scan['height']} plus BTQ blocks since. "
+                note = (f"Full address index at block {scan['height']} plus BQN blocks since. "
                         f"Includes coins held at the fork (1:1 with Bitcoin at block {FORK_HEIGHT - 1}).")
             else:
                 note = (f"Unspent outputs scanned at block {scan['height']} ({ts(scan['scanned_at'])}), "
-                        f"plus BTQ blocks indexed since. Includes coins held at the fork (1:1 with Bitcoin at block {FORK_HEIGHT - 1}).")
+                        f"plus BQN blocks indexed since. Includes coins held at the fork (1:1 with Bitcoin at block {FORK_HEIGHT - 1}).")
             if pos is not None:
                 note += " A fresh scan is running."
         else:
@@ -661,7 +661,7 @@ Bitcoin balance at that block exists 1:1 on BTQ. The first BTQ block is {FORK_HE
 <tr><td>Type</td><td>{esc(desc)}</td></tr>
 <tr><td>Balance</td><td>{bal}<div class="muted">{esc(note)}</div></td></tr>
 <tr><td>Unspent outputs{(' at block ' + str(scan['height'])) if source == 'index' else ''}</td><td>{esc(scan['utxos']) if scan is not None else '-'}</td></tr></table></div>
-<div class="card"><h2>BTQ transactions (since block {FORK_HEIGHT})</h2>
+<div class="card"><h2>BQN transactions (since block {FORK_HEIGHT})</h2>
 <table><tr><th>Transaction</th><th>Block</th><th>Time</th><th class="num">Change</th></tr>{trs}</table>
 <p class="muted">Transactions from before the fork are Bitcoin history and are not listed in v1.</p></div>"""
         return self.page("Address", body, refresh=refresh)
@@ -727,7 +727,7 @@ Bitcoin balance at that block exists 1:1 on BTQ. The first BTQ block is {FORK_HE
             if any(r["txid"] == q.lower() for r in (self.mempool() or [])):
                 return ("redirect", f"/tx/{q.lower()}")
             return ("page", self.page("Not found", f"<div class='card'><h1>Not found</h1><p class='mono'>{esc(q)}</p>"
-                                      f"<p>No BTQ block or transaction with this hash (v1 indexes blocks from {FORK_HEIGHT}).</p></div>"))
+                                      f"<p>No BQN block or transaction with this hash (v1 indexes blocks from {FORK_HEIGHT}).</p></div>"))
         if address_info(q):
             return ("redirect", f"/address/{quote(q)}")
         return ("page", self.page("Not found", f"<div class='card'><h1>Not understood</h1><p class='mono'>{esc(q)}</p>"
@@ -814,7 +814,7 @@ def make_handler(app, log):
             except Exception:
                 log("http: " + traceback.format_exc().strip().splitlines()[-1])
                 self.send(500, app.page("Error", "<div class='card'><h1>Something went wrong</h1>"
-                                        "<p>Is the BTQ node running?</p></div>"))
+                                        "<p>Is the BQN node running?</p></div>"))
             finally:
                 con.close()
     return H
@@ -825,13 +825,13 @@ def main():
     here = os.path.dirname(os.path.abspath(__file__))
     ap = argparse.ArgumentParser(description=FULL_NAME)
     ap.add_argument("--datadir", required=True, help="bitcoind data directory (for the .cookie file)")
-    ap.add_argument("--rpcurl", default="http://127.0.0.1:8432/", help="BTQ mainnet RPC port is 8432")
+    ap.add_argument("--rpcurl", default="http://127.0.0.1:8432/", help="BQN mainnet RPC port is 8432")
     ap.add_argument("--rpcuser")
     ap.add_argument("--rpcpassword")
     ap.add_argument("--bind", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8480)
     ap.add_argument("--db", default=os.path.join(here, "data", "btq-explorer.sqlite"))
-    ap.add_argument("--fork-height", type=int, default=FORK_HEIGHT, help="first BTQ block (test chains only)")
+    ap.add_argument("--fork-height", type=int, default=FORK_HEIGHT, help="first BQN block (test chains only)")
     ap.add_argument("--hrp", default=HRP, help="bech32 address prefix (test chains only)")
     ap.add_argument("--addr-index", default=os.path.join(here, "data", "addrindex.sqlite"),
                     help="full address index from btq_utxo_index.py (used if the file exists)")

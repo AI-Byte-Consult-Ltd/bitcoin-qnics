@@ -1,4 +1,4 @@
-// Bitcoin Quantum origami paper wallet. Runs offline from a single HTML file:
+// Bitcoin Qnics origami paper wallet. Runs offline from a single HTML file:
 // the key is made here, printed, and never stored or sent anywhere.
 'use strict';
 (function () {
@@ -126,7 +126,7 @@
     el('rect', { x: 0, y: 0, width: w.w, height: w.h, rx: 0.01, fill: '#fff', stroke: '#c00', 'stroke-width': 0.002 }, box);
     const fs = Math.min(w.h / 13, w.w / 26);
     const txt = (x, y, s, size, extra) => { const e = el('text', Object.assign({ x, y, 'font-size': size, 'font-family': 'Arial, sans-serif', fill: '#111' }, extra || {}), box); e.textContent = s; return e; };
-    txt(w.w / 2, fs * 1.4, 'СЕКРЕТ BTQ · НИКОМУ НЕ ПОКАЗЫВАЙТЕ', fs * 0.85, { 'text-anchor': 'middle', 'font-weight': 'bold', fill: '#c00' });
+    txt(w.w / 2, fs * 1.4, 'СЕКРЕТ BQN · НИКОМУ НЕ ПОКАЗЫВАЙТЕ', fs * 0.85, { 'text-anchor': 'middle', 'font-weight': 'bold', fill: '#c00' });
     const qrSide = Math.min(w.h * 0.55, w.w * 0.3);
     const colW = (w.w - qrSide - fs * 1.5) / 3;
     key.words.forEach((word, i) => {
@@ -147,14 +147,14 @@
     const f = el('g', { transform: 'translate(5 212)' }, svg);
     const ft = (x, y, s, size, extra) => { const e = el('text', Object.assign({ x, y, 'font-size': size, 'font-family': 'Arial, sans-serif', fill: '#222' }, extra || {}), f); e.textContent = s; return e; };
     if (oneSheet) {
-      ft(0, 4.5, 'BTQ оригами-кошелёк «' + t.name + '» · печать 100 %, отрезок = 50 мм:', 3.4, { 'font-weight': 'bold' });
+      ft(0, 4.5, 'BQN оригами-кошелёк «' + t.name + '» · печать 100 %, отрезок = 50 мм:', 3.4, { 'font-weight': 'bold' });
       el('line', { x1: 140, y1: 3.4, x2: 190, y2: 3.4, stroke: '#000', 'stroke-width': 0.5 }, f);
       ft(0, 9.5, 'Вырежьте квадрат и сложите по схеме. Пунктир = «долина» (к себе), штрих-точка = «гора» (от себя). Секрет внутри, QR снаружи.', 2.8);
       const n = t.steps.length + 1, cols = Math.ceil(n / 2), cw = 200 / cols;
       drawFrames(f, t, 0, 12, cols, cw, 36, Math.min(cw - 5, 27), 2.1);
       ft(0, 85.5, 'Кто прочитает 24 слова внутри, тот распоряжается монетами. Храните сухо, сделайте вторую копию слов.', 2.6, { fill: '#c00' });
     } else {
-      ft(0, 6, 'Bitcoin Quantum · оригами-кошелёк «' + t.name + '»', 6, { 'font-weight': 'bold' });
+      ft(0, 6, 'Bitcoin Qnics · оригами-кошелёк «' + t.name + '»', 6, { 'font-weight': 'bold' });
       ft(0, 15, '1. Печатайте в масштабе 100 % (без «по размеру страницы»). Отрезок ниже должен быть ровно 50 мм.', 3.6);
       el('line', { x1: 0, y1: 19, x2: 50, y2: 19, stroke: '#000', 'stroke-width': 0.6 }, f);
       ft(0, 27, '2. Вырежьте квадрат по сплошной линии. Это лист со стороной 200 мм.', 3.6);
@@ -163,9 +163,9 @@
       el('line', { x1: 100, y1: 33, x2: 118, y2: 33, stroke: '#555', 'stroke-width': 0.4, 'stroke-dasharray': '2.4 1 0.4 1' }, f);
       ft(121, 34.2, 'сгиб «горой» (складка от вас)', 3.4);
       ft(0, 43, '3. Сложите по схеме на втором листе. Секретные слова окажутся внутри, QR-код адреса снаружи.', 3.6);
-      ft(0, 52, '4. Перед тем как дарить: отправьте BTQ на адрес с QR-кода и проверьте баланс.', 3.6);
+      ft(0, 52, '4. Перед тем как дарить: отправьте BQN на адрес с QR-кода и проверьте баланс.', 3.6);
       ft(0, 61, 'Кто развернёт фигурку и прочитает 24 слова, тот распоряжается монетами. Храните сухо, сделайте вторую копию слов.', 3.4, { fill: '#c00' });
-      ft(0, 75, 'Сделано в кошельке Bitcoin Quantum · ключ создан на этом компьютере и никуда не отправлялся', 3, { fill: '#777' });
+      ft(0, 75, 'Сделано в кошельке Bitcoin Qnics · ключ создан на этом компьютере и никуда не отправлялся', 3, { fill: '#777' });
       ft(0, 80, 'NICS AI ECOSYSTEM powered by AI Byte Consult Ltd', 3, { fill: '#777' });
     }
     return svg;
@@ -233,7 +233,7 @@
     const frames = drawFrames(svg, t, 10, 22, 4, 47.5, 56, 40, 3.1);
     const cols = 4, ch = 56, y0 = 22;
     const yA = y0 + Math.ceil(frames.length / cols) * ch + 4;
-    head(10, yA, 'Адрес кошелька (для получения BTQ):', 4, { 'font-weight': 'bold' });
+    head(10, yA, 'Адрес кошелька (для получения BQN):', 4, { 'font-weight': 'bold' });
     head(10, yA + 7, key.address, 3.6, { 'font-family': 'Consolas, monospace' });
     head(10, yA + 15, 'Красная линия на схеме: пунктир = «долина», штрих-точка = «гора». Цветная сторона = напечатанная.', 3.2, { fill: '#555' });
     return svg;
