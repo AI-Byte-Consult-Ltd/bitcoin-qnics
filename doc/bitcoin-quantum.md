@@ -21,6 +21,15 @@ Built and covered by tests (`src/test/btq_fork_tests.cpp`,
 
 - [x] **Fork height** `consensus.BTQForkHeight = 979500` on mainnet (was 981500 until 2026-12-09). Test
       networks are not forked; regtest takes `-btqforkheight=<n>`.
+- [x] **Checkpoints** (`consensus.BTQCheckpoints`, owner's decision 2026-12-12):
+      979 499 (last shared Bitcoin block), 979 500 (fork block) and 979 540. A header
+      at a checkpoint height must carry exactly that hash, and once a checkpoint block
+      is known no new header may fork off below it (`bad-btq-checkpoint`,
+      `bad-fork-prior-to-btq-checkpoint`), so nobody can rewrite the chain from before
+      the last checkpoint, whatever their hash power. New checkpoints are added with
+      each release. Regtest: `-btqcheckpoint=<height>:<hash>`;
+      test `test/functional/feature_btq_checkpoint.py`. This does not protect the
+      blocks after the last checkpoint: that needs more independent miners.
 - [x] **Two-way replay protection** from the fork height
       (`SCRIPT_ENABLE_FORKID`). Every signature must carry
       `SIGHASH_FORKID` (0x40):

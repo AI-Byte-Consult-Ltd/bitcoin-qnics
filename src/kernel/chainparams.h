@@ -167,6 +167,8 @@ public:
         bool enforce_bip94{false};
         std::optional<int> btq_fork_height{};
         std::optional<int> btq_quantum_height{};
+        //! -btqcheckpoint=<height>:<hash> (regtest test of the checkpoint rule)
+        std::map<int, uint256> btq_checkpoints{};
         //! Test of -btcsync behaviour on regtest (no change of network magic).
         bool history_sync_only{false};
     };
