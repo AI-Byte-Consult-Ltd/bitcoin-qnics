@@ -1,0 +1,4 @@
+# Bitcoin Quantum peers, one per line: host or host:port (mainnet P2P port 8433).
+# The node connects only to these. Lines starting with # are ignored.
+# AI Byte Consult publishes the public peer list on https://explorer.aibyteconsult.com/
+# when the network opens; until then this file is empty and the node runs alone.
