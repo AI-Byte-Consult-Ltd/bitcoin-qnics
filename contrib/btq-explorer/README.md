@@ -68,3 +68,18 @@ P2WPKH balances against `scantxoutset`, and that new blocks are picked up.
   from the UTXO set at block 979 499.
 
 AI Byte Consult Ltd · independent fork, not affiliated with Bitcoin Core
+
+## Public server and block relay
+
+The mining laptop sits behind a phone hotspot and accepts no connections, so a
+public server cannot connect to it. `relay/` moves new blocks the other way,
+over outbound HTTPS only, without opening the P2P port to anyone:
+
+- `relay/btq_relay_server.py` runs on the server next to its node (127.0.0.1:8481,
+  behind the HTTPS proxy at `/relay/`). `GET /relay/height`, `POST /relay/block`
+  (raw block hex → `submitblock`). Every request needs `Authorization: Bearer <token>`.
+- `relay/btq_relay_push.py` runs on the laptop: every 10 s it compares tips and
+  sends the server any blocks it lacks.
+
+The token lives in a file on both machines (never in git). Test:
+`test/functional/feature_btq_relay.py`.
