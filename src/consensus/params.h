@@ -146,6 +146,13 @@ struct Params {
      */
     int BTQQuantumHeight{std::numeric_limits<int>::max()};
     bool BTQQuantumActive(int height) const { return BTQForkActive(height) && height >= BTQQuantumHeight; }
+    /**
+     * Bitcoin Quantum checkpoints: height -> block hash. A header at a
+     * checkpoint height must have exactly this hash, and once a checkpoint
+     * block is known, no new header below its height is accepted (no chain
+     * can be rewritten from before it).
+     */
+    std::map<int, uint256> BTQCheckpoints;
     std::chrono::seconds PowTargetSpacing() const
     {
         return std::chrono::seconds{nPowTargetSpacing};

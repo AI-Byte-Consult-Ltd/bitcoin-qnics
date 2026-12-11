@@ -133,6 +133,14 @@ public:
         // Minimum difficulty at the fork block: one laptop CPU must be able to mine
         // it (1/1000 of Bitcoin's difficulty would need ~1/1000 of its hash power).
         consensus.nBTQForkDifficultyDivisor = 0;
+        // Owner's decision 2026-12-12: checkpoints against a rewrite of the
+        // chain. 979 499 = the last Bitcoin block (shared history), 979 500 =
+        // the fork block mined on the owner's laptop, later ones = BTQ chain.
+        consensus.BTQCheckpoints = {
+            {979499, uint256{"000000000000000000016081a759d1945a791b6b6cf89719c00a0ac5f8ab074d"}},
+            {979500, uint256{"000000009806ca6ddbe1528ba1ff93bb5425c3f0f6d06123a2755de433e17931"}},
+            {979540, uint256{"000000001ac42e9d605d0248916eab1b4699b2a1d104efb0238ca266a46cac2f"}},
+        };
         consensus.fPowAllowMinDifficultyBlocks = false;
         consensus.enforce_BIP94 = false;
         consensus.fPowNoRetargeting = false;
@@ -716,6 +724,7 @@ public:
         m_history_sync_only = opts.history_sync_only;
         // Quantum signatures default to the fork height on regtest.
         consensus.BTQQuantumHeight = opts.btq_quantum_height.value_or(consensus.BTQForkHeight);
+        consensus.BTQCheckpoints = opts.btq_checkpoints;
         consensus.fPowNoRetargeting = true;
 
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].bit = 28;

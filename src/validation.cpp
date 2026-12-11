@@ -4211,8 +4211,26 @@ static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidatio
     assert(pindexPrev != nullptr);
     const int nHeight = pindexPrev->nHeight + 1;
 
-    // Check proof of work
     const Consensus::Params& consensusParams = chainman.GetConsensus();
+
+    // Bitcoin Quantum checkpoints: the header at a checkpoint height must be
+    // the checkpoint block, and once a checkpoint block is known no header may
+    // fork off below it.
+    if (!consensusParams.BTQCheckpoints.empty()) {
+        const auto it{consensusParams.BTQCheckpoints.find(nHeight)};
+        if (it != consensusParams.BTQCheckpoints.end() && block.GetHash() != it->second) {
+            return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "bad-btq-checkpoint", strprintf("block at height %d is not the checkpoint", nHeight));
+        }
+        for (auto cp{consensusParams.BTQCheckpoints.rbegin()}; cp != consensusParams.BTQCheckpoints.rend(); ++cp) {
+            if (cp->first < nHeight) break;
+            const CBlockIndex* known{chainman.m_blockman.LookupBlockIndex(cp->second)};
+            if (known && known->nHeight == cp->first && pindexPrev->GetAncestor(std::min(cp->first, pindexPrev->nHeight)) != known->GetAncestor(std::min(cp->first, pindexPrev->nHeight))) {
+                return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "bad-fork-prior-to-btq-checkpoint", strprintf("header at height %d forks off before checkpoint %d", nHeight, cp->first));
+            }
+        }
+    }
+
+    // Check proof of work
     if (block.nBits != GetNextWorkRequired(pindexPrev, &block, consensusParams))
         return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "bad-diffbits", "incorrect proof of work");
 
