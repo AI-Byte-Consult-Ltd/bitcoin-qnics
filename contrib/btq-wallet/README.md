@@ -1,4 +1,4 @@
-# Bitcoin Quantum web wallet
+# Bitcoin Qnics web wallet
 
 See [doc/bitcoin-quantum-wallet.md](../../doc/bitcoin-quantum-wallet.md).
 

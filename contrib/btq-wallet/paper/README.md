@@ -1,4 +1,4 @@
-# Bitcoin Quantum origami paper wallet
+# Bitcoin Qnics origami paper wallet
 
 `btq-paper-wallet.html` is a single offline page. It makes a new key (or takes an
 existing one), and prints two A4 sheets (or one: the square with small folding

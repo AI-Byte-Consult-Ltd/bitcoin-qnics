@@ -1,4 +1,4 @@
-# Bitcoin Quantum English install package
+# Bitcoin Qnics English install package
 
 `README-EN.txt` (shipped as `README.txt`), `windows/` and `linux/` scripts, and
 `make-package.sh`, which assembles `BitcoinQuantum-win64-en.zip` and

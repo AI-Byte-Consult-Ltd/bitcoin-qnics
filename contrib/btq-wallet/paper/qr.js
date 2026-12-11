@@ -1,5 +1,5 @@
 // Minimal QR code encoder (byte mode, versions 1-10, error correction L/M/Q/H).
-// Written for the BTQ paper wallet; returns a square boolean matrix.
+// Written for the BQN paper wallet; returns a square boolean matrix.
 'use strict';
 (function (root) {
   // [ecc codewords per block, blocks] per version (1..10) for L, M, Q, H

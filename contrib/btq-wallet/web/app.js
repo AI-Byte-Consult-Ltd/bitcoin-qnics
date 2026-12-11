@@ -1,4 +1,4 @@
-// Bitcoin Quantum web wallet: languages. Russian is the source text; English is
+// Bitcoin Qnics web wallet: languages. Russian is the source text; English is
 // looked up by the Russian string. Language: saved choice, else the browser's.
 'use strict';
 (function () {
@@ -35,7 +35,7 @@
     'Скопировать адрес': 'Copy address',
     'Перевод': 'Send',
     'Адрес получателя': 'Recipient address',
-    'Сумма, BTQ': 'Amount, BTQ',
+    'Сумма, BQN': 'Amount, BQN',
     'Всё': 'All',
     'Далее': 'Next',
     'Подписать и отправить': 'Sign and send',
@@ -45,7 +45,7 @@
     'Сменить пароль': 'Change password',
     'Показать ключ восстановления': 'Show recovery key',
     ' (майнинг)': ' (mining)',
-    ' BTQ\nКомиссия: ': ' BTQ\nFee: ',
+    ' BQN\nКомиссия: ': ' BQN\nFee: ',
     ' · блок ': ' · block ',
     ' подтв.': ' conf.',
     '\n\nИли ключом: ': '\n\nOr as a key: ',
@@ -87,21 +87,21 @@
     'основная сеть': 'mainnet',
     'сеть ': 'network ',
     'Кошелёк закрыт ': 'Wallet locked ',
-    'Перенести BTQ со старого адреса Bitcoin': 'Move BTQ from an old Bitcoin address',
-    'У каждого, у кого были биткоины на блоке 979 499, столько же BTQ на тех же адресах. Введите ключ этого адреса (WIF: 5…, K…, L…) или сид-фразу Bitcoin-кошелька (12 или 24 слова). Кошелёк найдёт BTQ и перенесёт их на ваш квантовый адрес. Ключ не покидает это устройство, биткоины в сети Bitcoin не двигаются.': 'Everyone who held bitcoin at block 979 499 has the same amount of BTQ on the same addresses. Enter the key of that address (WIF: 5…, K…, L…) or the seed phrase of the Bitcoin wallet (12 or 24 words). The wallet finds the BTQ and moves them to your quantum address. The key never leaves this device; your bitcoin on the Bitcoin network does not move.',
+    'Перенести BQN со старого адреса Bitcoin': 'Move BQN from an old Bitcoin address',
+    'У каждого, у кого были биткоины на блоке 979 499, столько же BQN на тех же адресах. Введите ключ этого адреса (WIF: 5…, K…, L…) или сид-фразу Bitcoin-кошелька (12 или 24 слова). Кошелёк найдёт BQN и перенесёт их на ваш квантовый адрес. Ключ не покидает это устройство, биткоины в сети Bitcoin не двигаются.': 'Everyone who held bitcoin at block 979 499 has the same amount of BQN on the same addresses. Enter the key of that address (WIF: 5…, K…, L…) or the seed phrase of the Bitcoin wallet (12 or 24 words). The wallet finds the BQN and moves them to your quantum address. The key never leaves this device; your bitcoin on the Bitcoin network does not move.',
     'Ключ WIF или сид-фраза Bitcoin': 'WIF key or Bitcoin seed phrase',
     'Дополнительная фраза к сид-фразе (если была, обычно пусто)': 'Seed phrase passphrase (if you used one, usually empty)',
     'Найти монеты': 'Find coins',
     'Перенести на мой квантовый адрес': 'Move to my quantum address',
     'Вычисляю ключи…': 'Deriving keys…',
     'Ищу монеты по всем адресам, это занимает около 2 минут…': 'Searching all coins of these addresses, this takes about 2 minutes…',
-    'На этих адресах BTQ не найдено.': 'No BTQ found on these addresses.',
+    'На этих адресах BQN не найдено.': 'No BQN found on these addresses.',
     'Найдено: ': 'Found: ',
-    ' BTQ на ': ' BTQ on ',
+    ' BQN на ': ' BQN on ',
     ' адресах': ' addresses',
     'Ещё не созрело (награды майнинга): ': 'Not mature yet (mining rewards): ',
     'Перенос: ': 'Move: ',
-    ' BTQ, комиссия ': ' BTQ, fee ',
+    ' BQN, комиссия ': ' BQN, fee ',
     'Перенесено. Номер перевода:\n': 'Moved. Transaction id:\n',
     'Не похоже ни на ключ WIF, ни на сид-фразу из 12–24 слов': 'This is neither a WIF key nor a 12–24 word seed phrase',
     'Ключ WIF повреждён: не сходится контрольная сумма': 'The WIF key is damaged: the checksum does not match',
@@ -132,7 +132,7 @@
   document.addEventListener('DOMContentLoaded', () => { translateDom(); langSwitch(); });
 })();
 
-// Bitcoin Quantum web wallet. The key lives only in this browser (localStorage,
+// Bitcoin Qnics web wallet. The key lives only in this browser (localStorage,
 // encrypted with the wallet password);
 // the node sees the public key, the unsigned transaction and the signatures.
 'use strict';
@@ -260,7 +260,7 @@
       for (const r of b.received.slice(0, 10)) {
         const li = document.createElement('li');
         const left = document.createElement('span');
-        left.textContent = '+' + r.amount + ' BTQ' + (r.coinbase ? L(' (майнинг)') : '');
+        left.textContent = '+' + r.amount + ' BQN' + (r.coinbase ? L(' (майнинг)') : '');
         const right = document.createElement('span');
         right.textContent = r.confirmations ? r.confirmations + L(' подтв.') : L('ждёт блока');
         li.append(left, right); ul.appendChild(li);
@@ -383,7 +383,7 @@
     $('prepare').disabled = true;
     try {
       pending = await api('prepare', { from: address, to, amount });
-      $('summary').textContent = L('Получатель: ') + pending.to + L('\nСумма: ') + pending.amount + L(' BTQ\nКомиссия: ') + pending.fee + ' BTQ';
+      $('summary').textContent = L('Получатель: ') + pending.to + L('\nСумма: ') + pending.amount + L(' BQN\nКомиссия: ') + pending.fee + ' BQN';
       show('confirm', true);
     } catch (e) { msg('sendMsg', e.message, 'bad'); }
     $('prepare').disabled = false;
@@ -418,7 +418,7 @@
   }
   $('forget').onclick = forgetWallet;
   $('unlockForget').onclick = forgetWallet;
-  // ---- Moving BTQ from old Bitcoin addresses (secp256k1 in WebAssembly) ----
+  // ---- Moving BQN from old Bitcoin addresses (secp256k1 in WebAssembly) ----
   const sha256 = async (b) => new Uint8Array(await crypto.subtle.digest('SHA-256', b));
   const cat = (...a) => { const o = new Uint8Array(a.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of a) { o.set(x, i); i += x.length; } return o; };
   async function hmac512(key, data) {
@@ -507,16 +507,16 @@
       msg('legacyResult', L('Ищу монеты по всем адресам, это занимает около 2 минут…'));
       const scan = await api('legacy/scan', { addresses: [...keys.keys()] });
       const mature = scan.coins.filter((c) => c.mature);
-      if (!scan.coins.length) { msg('legacyResult', L('На этих адресах BTQ не найдено.')); for (const k of keys.values()) k.priv.fill(0); return; }
+      if (!scan.coins.length) { msg('legacyResult', L('На этих адресах BQN не найдено.')); for (const k of keys.values()) k.priv.fill(0); return; }
       const nAddr = new Set(scan.coins.map((c) => c.address)).size;
-      let text = L('Найдено: ') + scan.spendable + L(' BTQ на ') + nAddr + L(' адресах');
-      if (scan.immature_sats > 0) text += '\n' + L('Ещё не созрело (награды майнинга): ') + scan.immature + ' BTQ';
+      let text = L('Найдено: ') + scan.spendable + L(' BQN на ') + nAddr + L(' адресах');
+      if (scan.immature_sats > 0) text += '\n' + L('Ещё не созрело (награды майнинга): ') + scan.immature + ' BQN';
       const inputs = mature.map((c) => ({ txid: c.txid, vout: c.vout, pubkey: keys.get(c.address).pubkey, type: keys.get(c.address).type, address: c.address }));
       legacy = { keys, inputs };
       if (inputs.length) {
         const prep = await api('legacy/prepare', { to: address, inputs: inputs.map(({ address: _, ...x }) => x) });
         legacy.prep = prep;
-        text += '\n\n' + L('Перенос: ') + prep.amount + L(' BTQ, комиссия ') + prep.fee + ' BTQ\n→ ' + address;
+        text += '\n\n' + L('Перенос: ') + prep.amount + L(' BQN, комиссия ') + prep.fee + ' BQN\n→ ' + address;
         show('legacyConfirm', true);
       }
       msg('legacyResult', text);

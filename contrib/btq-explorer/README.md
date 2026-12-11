@@ -1,6 +1,6 @@
-# BTQ Explorer (Bitcoin Quantum Explorer) v1
+# BTQ Explorer (Bitcoin Qnics Explorer) v1
 
-A small block explorer for Bitcoin Quantum, written from scratch in plain
+A small block explorer for Bitcoin Qnics, written from scratch in plain
 Python 3 (standard library only). It reads a local `bitcoind` over JSON-RPC
 and serves web pages. It is read-only: it calls only a fixed list of RPC methods
 (`READ_ONLY_METHODS` in the code) and never touches wallets or keys.
@@ -94,7 +94,7 @@ its total equals `gettxoutsetinfo` to the satoshi. Coins without an address
 - Without `--addr-index`, balances come from scans, so the first lookup of an
   address takes ~2 minutes.
 
-NICS AI ECOSYSTEM powered by AI Byte Consult Ltd · Bitcoin Quantum is an independent fork, not affiliated with Bitcoin Core
+NICS AI ECOSYSTEM powered by AI Byte Consult Ltd · Bitcoin Qnics is an independent fork, not affiliated with Bitcoin Core
 
 ## Public server and block relay
 

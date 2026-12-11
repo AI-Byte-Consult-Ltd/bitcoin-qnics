@@ -1,7 +1,7 @@
-# Bitcoin Quantum web wallet
+# Bitcoin Qnics web wallet
 
 A minimal wallet for Android, iPhone and desktop that runs in the browser and
-talks to one Bitcoin Quantum node. Status: **prototype, tested on regtest only**
+talks to one Bitcoin Qnics node. Status: **prototype, tested on regtest only**
 (see Tests). Not reviewed by an independent security auditor.
 
 ## What it does
