@@ -98,7 +98,8 @@
   function sheetSVG(t, key, oneSheet) {
     const svg = el('svg', { viewBox: '0 0 210 297', width: '210mm', height: '297mm', class: 'page' });
     const g = el('g', { transform: 'translate(5 5) scale(200)' }, svg);
-    el('rect', { x: 0, y: 0, width: 1, height: 1, fill: t.color }, g);
+    const bw = $('color').value === 'bw';
+    el('rect', { x: 0, y: 0, width: 1, height: 1, fill: bw ? '#fff' : t.color }, g);
     // face decorations (only on faces that end up on top of the front)
     for (const d of t.decor) {
       const id = 'clip' + (++clipN);
@@ -106,7 +107,13 @@
       const outer = el('g', { 'clip-path': `url(#${id})` }, g);
       const inner = el('g', { transform: `matrix(${d.m.join(' ')})` }, outer);
       const s = d.shape;
-      if (s.t === 'c') el('circle', { cx: s.c[0], cy: s.c[1], r: s.r, fill: s.f }, inner);
+      if (s.t === 'c') {
+        // black-and-white: small dark dots stay solid (eyes, nose), everything else is a contour
+        const dark = /^#2/.test(s.f);
+        if (!bw) el('circle', { cx: s.c[0], cy: s.c[1], r: s.r, fill: s.f }, inner);
+        else if (dark && s.r <= 0.02) el('circle', { cx: s.c[0], cy: s.c[1], r: s.r, fill: '#000' }, inner);
+        else el('circle', { cx: s.c[0], cy: s.c[1], r: s.r * 0.95, fill: 'none', stroke: '#000', 'stroke-width': 0.0025 }, inner);
+      }
       else el('line', { x1: s.a[0], y1: s.a[1], x2: s.b[0], y2: s.b[1], stroke: '#333', 'stroke-width': s.w, 'stroke-linecap': 'round' }, inner);
     }
     // receive address QR (outside of the figure)
@@ -161,6 +168,18 @@
     return svg;
   }
 
+  // thin diagonal lines marking the printed side in black-and-white diagrams
+  function hatch(svg) {
+    const root = svg.ownerSVGElement || svg;
+    let p = root.querySelector('#hatch');
+    if (!p) {
+      const defs = el('defs', {}, null); root.insertBefore(defs, root.firstChild);
+      p = el('pattern', { id: 'hatch', width: 1.6, height: 1.6, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }, defs);
+      el('line', { x1: 0, y1: 0, x2: 0, y2: 1.6, stroke: '#999', 'stroke-width': 0.25 }, p);
+    }
+    return 'url(#hatch)';
+  }
+
   // Folding diagrams: the state before each fold with the fold line, then the result.
   function drawFrames(svg, t, x0, y0, cols, cw, ch, box, fsz) {
     const frames = [];
@@ -189,7 +208,8 @@
       const ox = 2 + (box - (bx1 - bx0) * sc) / 2, oy = top + (box - (by1 - by0) * sc) / 2;
       const P = (v) => [(ox + (v[0] - bx0) * sc).toFixed(2), (oy + (by1 - v[1]) * sc).toFixed(2)];
       const sw = box / 160;
-      for (const p of polys) el('polygon', { points: p.p.map((v) => P(v).join(',')).join(' '), fill: p.a ? t.color : '#fff', stroke: '#333', 'stroke-width': sw, 'stroke-linejoin': 'round' }, g);
+      const fillA = $('color').value === 'bw' ? hatch(svg) : t.color;
+      for (const p of polys) el('polygon', { points: p.p.map((v) => P(v).join(',')).join(' '), fill: p.a ? fillA : '#fff', stroke: '#333', 'stroke-width': sw, 'stroke-linejoin': 'round' }, g);
       if (fr.line) {
         const [a, b] = fr.line; const d = [b[0] - a[0], b[1] - a[1]];
         const A = P([a[0] - d[0] * 5, a[1] - d[1] * 5]), B = P([a[0] + d[0] * 6, a[1] + d[1] * 6]);
@@ -266,10 +286,11 @@
   $('net').onchange = async () => { if (current) { current = await makeKey(current.seed); render(); } };
   $('print').onclick = () => window.print();
   $('sheets').onchange = render;
+  $('color').onchange = render;
   window.addEventListener('afterprint', () => { $('keyInfo').textContent = 'Напечатано. Закройте страницу, чтобы ключ исчез из памяти.'; });
 
   // exported for tests
-  window.BTQPaper = { toWords, fromWords, quantumAddress, segwitAddress, publicKey: (s) => publicKey(s), makeKey, setModel: (i) => { model = window.BTQ_ORIGAMI[i]; render(); }, setSheets: (n) => { $('sheets').value = String(n); render(); }, setKey: async (h) => { current = await makeKey(unhex(h)); render(); } };
+  window.BTQPaper = { toWords, fromWords, quantumAddress, segwitAddress, publicKey: (s) => publicKey(s), makeKey, setModel: (i) => { model = window.BTQ_ORIGAMI[i]; render(); }, setSheets: (n) => { $('sheets').value = String(n); render(); }, setColor: (c) => { $('color').value = c; render(); }, setKey: async (h) => { current = await makeKey(unhex(h)); render(); } };
 
   loadWasm().then(() => { thumbs(); $('status').textContent = ''; }).catch((e) => { $('status').textContent = 'Ошибка: ' + e.message; });
 })();

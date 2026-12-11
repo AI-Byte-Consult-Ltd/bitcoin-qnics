@@ -2,7 +2,7 @@
 
 `btq-paper-wallet.html` is a single offline page. It makes a new key (or takes an
 existing one), and prints two A4 sheets (or one: the square with small folding
-diagrams under it):
+diagrams under it), in colour or black-and-white outlines (saves toner):
 
 1. a 200 mm square to cut out, with fold lines. Folded, it becomes an animal
    (cat, fox, dog, bear, pig, koala, kangaroo). The 24 secret words and the key end up **inside**
