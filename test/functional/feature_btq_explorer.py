@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+# Copyright (c) 2026 AI Byte Consult Ltd
+# Distributed under the MIT software license, see the accompanying
+# file COPYING or http://www.opensource.org/licenses/mit-license.php.
+"""BTQ Explorer (contrib/btq-explorer) against a regtest node.
+
+Runs the explorer as a separate process, lets it index the BTQ blocks and
+checks the home, block, transaction, address and search pages and the JSON
+API, including a quantum (witness v2) address.
+"""
+import json
+import os
+import subprocess
+import sys
+import time
+import urllib.request
+import urllib.parse
+
+from test_framework.test_framework import BitcoinTestFramework
+from test_framework.util import assert_equal, p2p_port
+
+
+class BTQExplorerTest(BitcoinTestFramework):
+    def set_test_params(self):
+        self.num_nodes = 1
+        self.setup_clean_chain = True
+        self.extra_args = [["-btqforkheight=1", "-btqquantumheight=1"]]
+
+    def get(self, path):
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{self.port}{path}", timeout=30) as r:
+                return r.status, r.read().decode()
+        except urllib.error.HTTPError as e:
+            return e.code, e.read().decode()
+
+    def wait_api(self, path, pred, timeout=120):
+        end = time.time() + timeout
+        while time.time() < end:
+            try:
+                j = json.loads(self.get(path)[1])
+                if pred(j):
+                    return j
+            except Exception:
+                pass
+            time.sleep(0.5)
+        raise AssertionError(f"timeout waiting for {path}")
+
+    def run_test(self):
+        node = self.nodes[0]
+        key = node.createquantumkey()
+        qaddr = key["address"]
+        assert qaddr.startswith("bcrt1z")
+        legacy = "bcrt1qjqmxmkpmxt80xz4y3746zgt0q3u3ferr34acd5"   # P2WPKH, no key needed to mine to it
+        self.generatetoaddress(node, 5, qaddr)
+        self.generatetoaddress(node, 3, legacy)
+        height = node.getblockcount()
+
+        script = os.path.join(self.config["environment"]["SRCDIR"], "contrib", "btq-explorer", "btq_explorer.py")
+        self.port = p2p_port(5)
+        url = urllib.parse.urlparse(node.url)
+        datadir = os.path.join(node.datadir_path, "regtest")
+        db = os.path.join(self.options.tmpdir, "explorer.sqlite")
+        proc = subprocess.Popen([sys.executable, script, "--datadir", datadir, "--rpcurl", f"http://127.0.0.1:{url.port}/",
+                                 "--port", str(self.port), "--db", db, "--fork-height", "1", "--hrp", "bcrt"],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            self.log.info("Indexer catches up with the node")
+            self.wait_api("/api/status", lambda j: j.get("blocks") == height and j.get("indexer") == "synced")
+
+            self.log.info("Home, block and transaction pages")
+            code, page = self.get("/")
+            assert_equal(code, 200)
+            assert "BTQ Explorer" in page and "not affiliated with Bitcoin Core" in page
+            code, page = self.get("/block/1")
+            assert_equal(code, 200)
+            block = node.getblock(node.getblockhash(1))
+            assert block["hash"] in page
+            code, page = self.get("/tx/" + block["tx"][0])
+            assert_equal(code, 200)
+            assert qaddr in page and "quantum" in page
+
+            self.log.info("Quantum address: balance from the node's UTXO scan plus indexed blocks")
+            j = self.wait_api(f"/api/address/{qaddr}", lambda j: "balance_sat" in j)
+            expect = round(float(node.scantxoutset("start", [f"addr({qaddr})"])["total_amount"]) * 1e8)
+            assert_equal(j["balance_sat"], expect)
+            assert_equal(j["type"], "quantum")
+            code, page = self.get(f"/address/{qaddr}")
+            assert_equal(code, 200)
+            assert "quantum-safe" in page
+
+            j = self.wait_api(f"/api/address/{legacy}", lambda j: "balance_sat" in j)
+            assert_equal(j["type"], "p2wpkh")
+            assert_equal(j["balance_sat"], round(float(node.scantxoutset("start", [f"addr({legacy})"])["total_amount"]) * 1e8))
+
+            self.log.info("Search and invalid input")
+            assert_equal(self.get("/search?q=2")[0], 200)  # redirect followed to /block/2
+            code, page = self.get("/address/bcrt1zinvalid")
+            assert "Invalid address" in page
+            assert_equal(self.get("/nothing")[0], 404)
+            bad = qaddr[:-1] + ("q" if qaddr[-1] != "q" else "p")
+            assert_equal(json.loads(self.get(f"/api/address/{bad}")[1]), {"error": "invalid address"})
+
+            self.log.info("New blocks are picked up")
+            self.generatetoaddress(node, 2, qaddr)
+            self.wait_api("/api/status", lambda j: j.get("blocks") == height + 2)
+        finally:
+            proc.terminate()
+            proc.wait(timeout=10)
+
+
+if __name__ == "__main__":
+    BTQExplorerTest(__file__).main()
