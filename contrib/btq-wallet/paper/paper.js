@@ -108,12 +108,14 @@
       const inner = el('g', { transform: `matrix(${d.m.join(' ')})` }, outer);
       const s = d.shape;
       if (s.t === 'c') {
-        // black-and-white: small dark dots stay solid (eyes, nose), everything else is a contour
+        // black-and-white: dark dots stay solid (eyes, nose), everything else is a contour
         const dark = /^#2/.test(s.f);
         if (!bw) el('circle', { cx: s.c[0], cy: s.c[1], r: s.r, fill: s.f }, inner);
-        else if (dark && s.r <= 0.02) el('circle', { cx: s.c[0], cy: s.c[1], r: s.r, fill: '#000' }, inner);
+        else if (dark) el('circle', { cx: s.c[0], cy: s.c[1], r: s.r, fill: '#000' }, inner);
         else el('circle', { cx: s.c[0], cy: s.c[1], r: s.r * 0.95, fill: 'none', stroke: '#000', 'stroke-width': 0.0025 }, inner);
       }
+      // contour of the animal: a dotted line, so it is never mistaken for the cutting line
+      else if (s.o) el('line', { x1: s.a[0], y1: s.a[1], x2: s.b[0], y2: s.b[1], stroke: '#222', 'stroke-width': s.w, 'stroke-linecap': 'round', 'stroke-dasharray': `0 ${+(s.w * 2).toFixed(4)}` }, inner);
       else el('line', { x1: s.a[0], y1: s.a[1], x2: s.b[0], y2: s.b[1], stroke: '#333', 'stroke-width': s.w, 'stroke-linecap': 'round' }, inner);
     }
     // receive address QR (outside of the figure)

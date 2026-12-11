@@ -48,6 +48,8 @@ const ADDR = 'bc1z4rajxnm364pf0syfx6ly4ng7d5sut0qpg0035l556fglz9chdq4qqm0hhu'; /
 
   // 3. fold the printed sheet virtually; the back must show a readable QR of the address
   const views = await browser.newPage({ viewport: { width: 900, height: 500 } });
+  const COLOR = process.env.BTQ_PAPER_COLOR || 'bw';
+  await page.evaluate((c) => BTQPaper.setColor(c), COLOR);
   for (let idx = 0; idx < TEMPLATES.length; idx++) {
     const t = TEMPLATES[idx];
     await page.evaluate(async ([i, s]) => { BTQPaper.setModel(i); await BTQPaper.setKey(s); }, [idx, SEED]);
