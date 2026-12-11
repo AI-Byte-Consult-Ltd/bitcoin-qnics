@@ -56,6 +56,30 @@
     <div id="welcomeMsg" class="msg"></div>
   </section>
 
+  <section id="unlock" class="card hidden">
+    <h2>Кошелёк закрыт</h2>
+    <p>Ключ на этом устройстве зашифрован. Введите пароль кошелька.</p>
+    <label for="unlockPw">Пароль</label>
+    <input id="unlockPw" type="password" autocomplete="current-password">
+    <button id="unlockBtn">Открыть</button>
+    <div id="unlockMsg" class="msg"></div>
+    <p class="warn" style="margin-top:14px">Забыли пароль? Монеты не пропали: удалите кошелёк с устройства и восстановите его по 24 словам, затем задайте новый пароль.</p>
+    <button id="unlockForget" class="danger">Удалить кошелёк с этого устройства</button>
+  </section>
+
+  <section id="setpw" class="card hidden">
+    <h2 id="setpwTitle">Пароль кошелька</h2>
+    <p id="setpwText">Задайте пароль. Ключ будет храниться на устройстве только в зашифрованном виде, и без пароля кошелёк не откроется.</p>
+    <label for="pw1">Новый пароль (не меньше 8 символов)</label>
+    <input id="pw1" type="password" autocomplete="new-password">
+    <label for="pw2">Повторите пароль</label>
+    <input id="pw2" type="password" autocomplete="new-password">
+    <button id="setpwBtn">Сохранить пароль</button>
+    <button id="setpwCancel" class="ghost hidden">Отмена</button>
+    <div id="setpwMsg" class="msg"></div>
+    <p class="warn" style="margin-top:14px">Пароль не заменяет 24 слова: если забудете пароль, кошелёк восстанавливается только по словам.</p>
+  </section>
+
   <section id="backup" class="card hidden">
     <h2>Ключ восстановления</h2>
     <p class="warn">Перепишите эти 24 слова на бумагу и храните в надёжном месте. Кто знает ключ, тот распоряжается монетами. Потеряли телефон без ключа, значит, потеряли монеты.</p>
@@ -102,6 +126,8 @@
 
     <div class="card">
       <h2>Настройки</h2>
+      <button id="lock" class="ghost">Закрыть кошелёк</button>
+      <button id="changePw" class="ghost">Сменить пароль</button>
       <button id="showSeed" class="ghost">Показать ключ восстановления</button>
       <button id="forget" class="danger">Удалить кошелёк с этого устройства</button>
     </div>

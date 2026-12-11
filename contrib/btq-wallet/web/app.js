@@ -1,4 +1,5 @@
-// Bitcoin Quantum web wallet. The key lives only in this browser (localStorage);
+// Bitcoin Quantum web wallet. The key lives only in this browser (localStorage,
+// encrypted with the wallet password);
 // the node sees the public key, the unsigned transaction and the signatures.
 'use strict';
 (function () {
@@ -49,15 +50,64 @@
     return sig;
   }
 
-  const storeKey = () => 'btq-seed-' + info.chain;
-  const getSeed = () => localStorage.getItem(storeKey());
+  // The key is stored only encrypted with the wallet password: PBKDF2-SHA256
+  // (600 000 rounds, random salt) -> AES-256-GCM, both from the browser's Web Crypto.
+  // Unlocked, it is held in memory only and dropped on lock or after 15 idle minutes.
+  const storeKey = () => 'btq-seed-' + info.chain;    // old, unencrypted (v1 wallets)
+  const vaultKey = () => 'btq-vault-' + info.chain;   // encrypted
+  const PBKDF2_ROUNDS = 600000;
+  const IDLE_LOCK_MS = 15 * 60 * 1000;
+  let seed = null;     // hex, only while unlocked
+  let afterPw = null;  // what to do once a password is set
+  const getSeed = () => { if (!seed) throw new Error('Кошелёк закрыт'); return seed; };
+  const b64 = (u) => btoa(String.fromCharCode(...u));
+  const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+
+  async function aesKey(password, salt, rounds) {
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: rounds },
+      base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  }
+  async function saveVault(seedHex, password) {
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const key = await aesKey(password, salt, PBKDF2_ROUNDS);
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, unhex(seedHex)));
+    localStorage.setItem(vaultKey(), JSON.stringify({ v: 1, kdf: 'PBKDF2-SHA256', rounds: PBKDF2_ROUNDS, salt: b64(salt), iv: b64(iv), ct: b64(ct) }));
+    const back = await openVault(password);  // read back before the plain copy goes
+    if (back !== seedHex) throw new Error('Не удалось сохранить зашифрованный ключ');
+    localStorage.removeItem(storeKey());
+  }
+  async function openVault(password) {
+    const v = JSON.parse(localStorage.getItem(vaultKey()));
+    const key = await aesKey(password, unb64(v.salt), v.rounds);
+    try {
+      return hex(new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(v.iv) }, key, unb64(v.ct))));
+    } catch (e) { throw new Error('Неверный пароль'); }
+  }
+  function screen(id) {
+    for (const x of ['welcome', 'backup', 'wallet', 'unlock', 'setpw']) show(x, x === id);
+  }
+  function askPassword(title, text, then, cancellable) {
+    $('setpwTitle').textContent = title; $('setpwText').textContent = text;
+    $('pw1').value = ''; $('pw2').value = ''; msg('setpwMsg', '');
+    show('setpwCancel', !!cancellable);
+    afterPw = then; screen('setpw'); $('pw1').focus();
+  }
+  function lockWallet() {
+    seed = null; pubkey = null; address = null; pending = null;
+    $('unlockPw').value = ''; msg('unlockMsg', ''); screen('unlock');
+  }
+  let lastActive = Date.now();
+  for (const ev of ['pointerdown', 'keydown', 'touchstart']) addEventListener(ev, () => { lastActive = Date.now(); }, { passive: true });
+  setInterval(() => { if (seed && Date.now() - lastActive > IDLE_LOCK_MS) lockWallet(); }, 20000);
 
   async function openWallet() {
     pubkey = deriveKey(getSeed());
     const a = await api('address', { pubkey });
     address = a.address;
     $('address').textContent = address;
-    show('welcome', false); show('backup', false); show('wallet', true);
+    screen('wallet');
     await refresh();
   }
 
@@ -120,7 +170,11 @@
       await loadWasm();
       info = await api('info');
       $('net').textContent = (info.chain === 'main' ? 'основная сеть' : 'сеть ' + info.chain) + ' · блок ' + info.height;
-      if (getSeed()) await openWallet(); else show('welcome', true);
+      if (localStorage.getItem(vaultKey())) { screen('unlock'); $('unlockPw').focus(); }
+      else if (localStorage.getItem(storeKey())) {
+        seed = localStorage.getItem(storeKey());
+        askPassword('Защитите кошелёк паролем', 'Ключ этого кошелька хранится на устройстве без пароля. Задайте пароль: ключ будет зашифрован, и без пароля кошелёк больше не откроется.', openWallet);
+      } else screen('welcome');
     } catch (e) {
       $('net').textContent = 'нет связи с узлом';
       show('welcome', true);
@@ -128,18 +182,54 @@
     }
   }
 
+  let backupThen = null;
   $('create').onclick = () => {
-    const seed = newSeed();
-    localStorage.setItem(storeKey(), seed);
+    seed = newSeed();
     showBackup(seed).catch((e) => alert(e.message));
-    show('welcome', false); show('backup', true);
+    backupThen = () => askPassword('Пароль кошелька', 'Задайте пароль. Ключ будет храниться на устройстве только в зашифрованном виде, и без пароля кошелёк не откроется.', openWallet);
+    screen('backup');
   };
-  $('backupDone').onclick = () => openWallet().catch((e) => alert(e.message));
+  $('backupDone').onclick = () => {
+    $('seedText').textContent = '';
+    if (backupThen) { const f = backupThen; backupThen = null; f(); } else screen('wallet');
+  };
   $('restore').onclick = async () => {
-    let s;
-    try { s = await parseSeed($('restoreSeed').value); } catch (e) { msg('welcomeMsg', e.message, 'bad'); return; }
-    localStorage.setItem(storeKey(), s);
-    try { await openWallet(); } catch (e) { msg('welcomeMsg', e.message, 'bad'); }
+    try { seed = await parseSeed($('restoreSeed').value); } catch (e) { msg('welcomeMsg', e.message, 'bad'); return; }
+    $('restoreSeed').value = '';
+    askPassword('Пароль кошелька', 'Задайте пароль для этого устройства. Ключ будет храниться только в зашифрованном виде.', openWallet);
+  };
+  $('setpwBtn').onclick = async () => {
+    const a = $('pw1').value, b = $('pw2').value;
+    if (a.length < 8) { msg('setpwMsg', 'Пароль слишком короткий: нужно не меньше 8 символов', 'bad'); return; }
+    if (a !== b) { msg('setpwMsg', 'Пароли не совпадают', 'bad'); return; }
+    $('setpwBtn').disabled = true; msg('setpwMsg', 'Шифрую ключ…');
+    try {
+      await saveVault(getSeed(), a);
+      $('pw1').value = ''; $('pw2').value = '';
+      const f = afterPw; afterPw = null;
+      if (f) await f(); else screen('wallet');
+      if (f === null) msg('sendMsg', 'Пароль изменён', 'ok');
+    } catch (e) { msg('setpwMsg', e.message, 'bad'); }
+    $('setpwBtn').disabled = false;
+  };
+  $('setpwCancel').onclick = () => { afterPw = null; screen('wallet'); };
+  $('unlockBtn').onclick = async () => {
+    $('unlockBtn').disabled = true; msg('unlockMsg', 'Проверяю пароль…');
+    try {
+      seed = await openVault($('unlockPw').value);
+      $('unlockPw').value = ''; msg('unlockMsg', '');
+      await openWallet();
+    } catch (e) { seed = null; msg('unlockMsg', e.message, 'bad'); }
+    $('unlockBtn').disabled = false;
+  };
+  $('unlockPw').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('unlockBtn').click(); });
+  $('lock').onclick = lockWallet;
+  $('changePw').onclick = async () => {
+    const pw = prompt('Введите текущий пароль кошелька');
+    if (pw === null) return;
+    try { if (await openVault(pw) !== getSeed()) throw new Error('Неверный пароль'); }
+    catch (e) { msg('sendMsg', e.message, 'bad'); return; }
+    askPassword('Сменить пароль', 'Введите новый пароль. Старый перестанет подходить.', null, true);
   };
   $('refresh').onclick = refresh;
   $('copy').onclick = async () => {
@@ -177,17 +267,22 @@
     } catch (e) { msg('sendMsg', e.message, 'bad'); }
     $('sign').disabled = false;
   };
-  $('showSeed').onclick = () => {
-    if (!confirm('Показать ключ восстановления? Убедитесь, что экран никто не видит.')) return;
+  $('showSeed').onclick = async () => {
+    const pw = prompt('Введите пароль кошелька, чтобы показать ключ восстановления. Убедитесь, что экран никто не видит.');
+    if (pw === null) return;
+    try { if (await openVault(pw) !== getSeed()) throw new Error('Неверный пароль'); }
+    catch (e) { msg('sendMsg', e.message, 'bad'); return; }
     showBackup(getSeed()).catch((e) => alert(e.message));
-    show('backup', true); window.scrollTo(0, 0);
+    backupThen = null; screen('backup'); window.scrollTo(0, 0);
   };
-  $('forget').onclick = () => {
-    if (!confirm('Удалить кошелёк с этого устройства? Без записанного ключа монеты будут потеряны.')) return;
+  function forgetWallet() {
+    if (!confirm('Удалить кошелёк с этого устройства? Без записанных 24 слов монеты будут потеряны.')) return;
     if (prompt('Напишите УДАЛИТЬ для подтверждения') !== 'УДАЛИТЬ') return;
-    localStorage.removeItem(storeKey());
+    localStorage.removeItem(storeKey()); localStorage.removeItem(vaultKey());
     location.reload();
-  };
+  }
+  $('forget').onclick = forgetWallet;
+  $('unlockForget').onclick = forgetWallet;
   setInterval(() => { if (address && document.visibilityState === 'visible') refresh(); }, 30000);
   start();
 })();
