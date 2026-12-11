@@ -24,7 +24,7 @@
   .big { font-size:30px; font-weight:700; letter-spacing:.3px; }
   .row { display:flex; justify-content:space-between; gap:8px; color:var(--muted); font-size:14px; margin-top:4px; }
   .addr { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:13px; word-break:break-all; background:#0b1222; border-radius:10px; padding:10px; }
-  .seed { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:15px; word-break:break-all; background:#0b1222; border:1px dashed var(--accent); border-radius:10px; padding:12px; }
+  .seed { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:15px; word-break:break-word; white-space:pre-wrap; background:#0b1222; border:1px dashed var(--accent); border-radius:10px; padding:12px; }
   label { display:block; font-size:14px; color:var(--muted); margin:10px 0 4px; }
   input, textarea { width:100%; padding:12px; border-radius:10px; border:1px solid var(--line); background:#0b1222; color:var(--text); font-size:16px; }
   textarea { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:14px; }
@@ -50,7 +50,7 @@
     <h2>Новый кошелёк</h2>
     <p>Кошелёк хранит ключ только на этом устройстве. Узел никогда не видит ключ: подпись делается здесь, квантово-устойчивой подписью ML-DSA-44.</p>
     <button id="create">Создать кошелёк</button>
-    <label for="restoreSeed">Или восстановить по ключу восстановления (64 символа)</label>
+    <label for="restoreSeed">Или восстановить: 24 слова (в том числе из оригами-кошелька) или ключ из 64 символов</label>
     <textarea id="restoreSeed" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
     <button id="restore" class="ghost">Восстановить</button>
     <div id="welcomeMsg" class="msg"></div>
@@ -58,7 +58,7 @@
 
   <section id="backup" class="card hidden">
     <h2>Ключ восстановления</h2>
-    <p class="warn">Перепишите эти 64 символа на бумагу и храните в надёжном месте. Кто знает ключ, тот распоряжается монетами. Потеряли телефон без ключа, значит, потеряли монеты.</p>
+    <p class="warn">Перепишите эти 24 слова на бумагу и храните в надёжном месте. Кто знает ключ, тот распоряжается монетами. Потеряли телефон без ключа, значит, потеряли монеты.</p>
     <div id="seedText" class="seed"></div>
     <button id="backupDone">Я записал ключ</button>
   </section>
