@@ -7,7 +7,13 @@ and serves web pages. It is read-only: it calls only a fixed list of RPC methods
 
 ## What it shows
 
-- **Home:** the chain height, BTQ blocks and transactions, difficulty, and the latest blocks.
+- **Home:** the chain height, BTQ blocks and transactions, difficulty, unconfirmed
+  transactions, the latest blocks, and the coins under quantum protection: total
+  on bc1z… addresses, how many such addresses hold coins, and their share of all coins
+  (share needs `--addr-index`; supply = index total + new coins since, checked
+  against `gettxoutsetinfo` in the test).
+- **Unconfirmed** (`/mempool`): transactions waiting for the next block; an
+  unconfirmed `/tx/<txid>` page shows its outputs and fee.
 - **Block** (`/block/<height or hash>`): the block header and its transactions.
 - **Transaction** (`/tx/<txid>`): inputs (resolved to address and amount), outputs, and the fee.
 - **Address** (`/address/<address>`):
@@ -15,7 +21,7 @@ and serves web pages. It is read-only: it calls only a fixed list of RPC methods
   - balance, including coins inherited 1:1 at the fork;
   - every BTQ transaction since block 979 500.
 - **Search:** by block height, block hash, transaction id or address.
-- **JSON:** `/api/status` and `/api/address/<address>`.
+- **JSON:** `/api/status` (incl. `quantum`), `/api/mempool` and `/api/address/<address>`.
 
 ## How it works
 
