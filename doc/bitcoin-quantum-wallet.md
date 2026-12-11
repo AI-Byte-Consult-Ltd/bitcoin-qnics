@@ -12,6 +12,7 @@ talks to one Bitcoin Quantum node. Status: **prototype, tested on regtest only**
   the last outputs it received.
 - Sends BTQ to any address of the network, or the whole balance.
 - Keeps the key on the device only encrypted with the wallet password.
+- English or Russian: the browser's language, or the switch at the top (saved).
 
 ## Wallet password
 

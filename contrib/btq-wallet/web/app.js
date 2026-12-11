@@ -1,3 +1,117 @@
+// Bitcoin Quantum web wallet: languages. Russian is the source text; English is
+// looked up by the Russian string. Language: saved choice, else the browser's.
+'use strict';
+(function () {
+  const EN = {
+    'подключение к узлу…': 'connecting to the node…',
+    'Новый кошелёк': 'New wallet',
+    'Кошелёк хранит ключ только на этом устройстве. Узел никогда не видит ключ: подпись делается здесь, квантово-устойчивой подписью ML-DSA-44.': 'The wallet keeps the key only on this device. The node never sees it: signing happens here, with the quantum-resistant ML-DSA-44 signature.',
+    'Создать кошелёк': 'Create wallet',
+    'Или восстановить: 24 слова (в том числе из оригами-кошелька) или ключ из 64 символов': 'Or restore: 24 words (also from an origami paper wallet) or a 64-character key',
+    'Восстановить': 'Restore',
+    'Кошелёк закрыт': 'Wallet locked',
+    'Ключ на этом устройстве зашифрован. Введите пароль кошелька.': 'The key on this device is encrypted. Enter the wallet password.',
+    'Пароль': 'Password',
+    'Открыть': 'Unlock',
+    'Забыли пароль? Монеты не пропали: удалите кошелёк с устройства и восстановите его по 24 словам, затем задайте новый пароль.': 'Forgot the password? The coins are not lost: delete the wallet from this device, restore it from the 24 words and set a new password.',
+    'Удалить кошелёк с этого устройства': 'Delete the wallet from this device',
+    'Пароль кошелька': 'Wallet password',
+    'Задайте пароль. Ключ будет храниться на устройстве только в зашифрованном виде, и без пароля кошелёк не откроется.': 'Set a password. The key is stored on this device only encrypted, and the wallet does not open without the password.',
+    'Новый пароль (не меньше 8 символов)': 'New password (at least 8 characters)',
+    'Повторите пароль': 'Repeat the password',
+    'Сохранить пароль': 'Save password',
+    'Отмена': 'Cancel',
+    'Пароль не заменяет 24 слова: если забудете пароль, кошелёк восстанавливается только по словам.': 'The password does not replace the 24 words: if you forget it, the wallet can only be restored from the words.',
+    'Ключ восстановления': 'Recovery key',
+    'Перепишите эти 24 слова на бумагу и храните в надёжном месте. Кто знает ключ, тот распоряжается монетами. Потеряли телефон без ключа, значит, потеряли монеты.': 'Write these 24 words on paper and keep them safe. Whoever knows the key controls the coins. Lose the phone without the words and the coins are lost.',
+    'Я записал ключ': 'I wrote the words down',
+    'Баланс': 'Balance',
+    'Созревают (намайненные, 100 блоков)': 'Maturing (mined, 100 blocks)',
+    'Входящие, без подтверждения': 'Incoming, unconfirmed',
+    'Отправляются': 'Being sent',
+    'Высота блока': 'Block height',
+    'Обновить': 'Refresh',
+    'Мой адрес (получение и майнинг)': 'My address (receiving and mining)',
+    'Скопировать адрес': 'Copy address',
+    'Перевод': 'Send',
+    'Адрес получателя': 'Recipient address',
+    'Сумма, BTQ': 'Amount, BTQ',
+    'Всё': 'All',
+    'Далее': 'Next',
+    'Подписать и отправить': 'Sign and send',
+    'Поступления': 'Received',
+    'Настройки': 'Settings',
+    'Закрыть кошелёк': 'Lock wallet',
+    'Сменить пароль': 'Change password',
+    'Показать ключ восстановления': 'Show recovery key',
+    ' (майнинг)': ' (mining)',
+    ' BTQ\nКомиссия: ': ' BTQ\nFee: ',
+    ' · блок ': ' · block ',
+    ' подтв.': ' conf.',
+    '\n\nИли ключом: ': '\n\nOr as a key: ',
+    '\nСумма: ': '\nAmount: ',
+    'В словах ошибка: не сходится контрольная сумма': 'The words contain an error: the checksum does not match',
+    'Введите 24 слова или ключ из 64 символов 0-9, a-f': 'Enter 24 words or a key of 64 characters 0-9, a-f',
+    'Введите новый пароль. Старый перестанет подходить.': 'Enter the new password. The old one will stop working.',
+    'Введите пароль кошелька, чтобы показать ключ восстановления. Убедитесь, что экран никто не видит.': 'Enter the wallet password to show the recovery key. Make sure nobody can see the screen.',
+    'Введите текущий пароль кошелька': 'Enter the current wallet password',
+    'Выделено, скопируйте вручную': 'Selected, copy it manually',
+    'Задайте пароль для этого устройства. Ключ будет храниться только в зашифрованном виде.': 'Set a password for this device. The key is stored only encrypted.',
+    'Защитите кошелёк паролем': 'Protect the wallet with a password',
+    'Ключ этого кошелька хранится на устройстве без пароля. Задайте пароль: ключ будет зашифрован, и без пароля кошелёк больше не откроется.': 'This wallet\'s key is stored on the device without a password. Set one: the key will be encrypted, and the wallet will not open without it.',
+    'Напишите УДАЛИТЬ для подтверждения': 'Type DELETE to confirm',
+    'Не удалось вычислить ключ': 'Could not derive the key',
+    'Не удалось подключиться к узлу: ': 'Could not connect to the node: ',
+    'Не удалось сохранить зашифрованный ключ': 'Could not save the encrypted key',
+    'Неверный пароль': 'Wrong password',
+    'Неизвестное слово: ': 'Unknown word: ',
+    'Отправлено. Номер перевода:\n': 'Sent. Transaction id:\n',
+    'Ошибка ': 'Error ',
+    'Пароли не совпадают': 'The passwords do not match',
+    'Пароль изменён': 'Password changed',
+    'Пароль слишком короткий: нужно не меньше 8 символов': 'The password is too short: at least 8 characters',
+    'Подпись не прошла проверку': 'The signature failed its check',
+    'Подпись не удалась': 'Signing failed',
+    'Пока пусто': 'Nothing yet',
+    'Получатель: ': 'Recipient: ',
+    'Проверяю пароль…': 'Checking the password…',
+    'Скопировано': 'Copied',
+    'УДАЛИТЬ': 'DELETE',
+    'Удалить кошелёк с этого устройства? Без записанных 24 слов монеты будут потеряны.': 'Delete the wallet from this device? Without the 24 words written down the coins are lost.',
+    'Узел ответил не JSON (': 'The node did not answer with JSON (',
+    'Укажите адрес и сумму': 'Enter an address and an amount',
+    'Шифрую ключ…': 'Encrypting the key…',
+    'всё': 'all',
+    'ждёт блока': 'waiting for a block',
+    'нет связи с узлом': 'no connection to the node',
+    'основная сеть': 'mainnet',
+    'сеть ': 'network ',
+    'Кошелёк закрыт ': 'Wallet locked ',
+  };
+  const saved = localStorage.getItem('btq-lang');
+  const lang = saved || ((navigator.language || '').toLowerCase().startsWith('ru') ? 'ru' : 'en');
+  window.BTQ_LANG = lang;
+  window.L = (ru) => (lang === 'en' && Object.prototype.hasOwnProperty.call(EN, ru)) ? EN[ru] : ru;
+  function translateDom() {
+    document.documentElement.lang = lang;
+    if (lang !== 'en') return;
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    while (walk.nextNode()) nodes.push(walk.currentNode);
+    for (const n of nodes) {
+      const t = n.nodeValue.trim();
+      if (t && Object.prototype.hasOwnProperty.call(EN, t)) n.nodeValue = n.nodeValue.replace(t, EN[t]);
+    }
+  }
+  function langSwitch() {
+    const el = document.getElementById('lang');
+    if (!el) return;
+    el.textContent = lang === 'en' ? 'Русский' : 'English';
+    el.onclick = (e) => { e.preventDefault(); localStorage.setItem('btq-lang', lang === 'en' ? 'ru' : 'en'); location.reload(); };
+  }
+  document.addEventListener('DOMContentLoaded', () => { translateDom(); langSwitch(); });
+})();
+
 // Bitcoin Quantum web wallet. The key lives only in this browser (localStorage,
 // encrypted with the wallet password);
 // the node sees the public key, the unsigned transaction and the signatures.
@@ -19,8 +133,8 @@
     const opts = body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
     const res = await fetch('api/' + path, opts);
     let data;
-    try { data = await res.json(); } catch (e) { throw new Error('Узел ответил не JSON (' + res.status + ')'); }
-    if (!res.ok) throw new Error(data.error || ('Ошибка ' + res.status));
+    try { data = await res.json(); } catch (e) { throw new Error(L('Узел ответил не JSON (') + res.status + ')'); }
+    if (!res.ok) throw new Error(data.error || (L('Ошибка ') + res.status));
     return data;
   }
 
@@ -34,7 +148,7 @@
 
   function deriveKey(seedHex) {
     mem().set(unhex(seedHex), ml.seed_ptr());
-    if (ml.keypair() !== 0) throw new Error('Не удалось вычислить ключ');
+    if (ml.keypair() !== 0) throw new Error(L('Не удалось вычислить ключ'));
     return hex(mem().slice(ml.pk_ptr(), ml.pk_ptr() + 1312));
   }
 
@@ -43,8 +157,8 @@
     m.set(unhex(seedHex), ml.seed_ptr());
     m.set(crypto.getRandomValues(new Uint8Array(32)), ml.rnd_ptr());
     m.set(unhex(hashHex), ml.msg_ptr());
-    if (ml.sign(32) !== 0) throw new Error('Подпись не удалась');
-    if (ml.verify(32) !== 0) throw new Error('Подпись не прошла проверку');
+    if (ml.sign(32) !== 0) throw new Error(L('Подпись не удалась'));
+    if (ml.verify(32) !== 0) throw new Error(L('Подпись не прошла проверку'));
     const sig = hex(mem().slice(ml.sig_ptr(), ml.sig_ptr() + 2420));
     mem().fill(0, ml.seed_ptr(), ml.seed_ptr() + 32);
     return sig;
@@ -59,7 +173,7 @@
   const IDLE_LOCK_MS = 15 * 60 * 1000;
   let seed = null;     // hex, only while unlocked
   let afterPw = null;  // what to do once a password is set
-  const getSeed = () => { if (!seed) throw new Error('Кошелёк закрыт'); return seed; };
+  const getSeed = () => { if (!seed) throw new Error(L('Кошелёк закрыт')); return seed; };
   const b64 = (u) => btoa(String.fromCharCode(...u));
   const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
@@ -75,7 +189,7 @@
     const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, unhex(seedHex)));
     localStorage.setItem(vaultKey(), JSON.stringify({ v: 1, kdf: 'PBKDF2-SHA256', rounds: PBKDF2_ROUNDS, salt: b64(salt), iv: b64(iv), ct: b64(ct) }));
     const back = await openVault(password);  // read back before the plain copy goes
-    if (back !== seedHex) throw new Error('Не удалось сохранить зашифрованный ключ');
+    if (back !== seedHex) throw new Error(L('Не удалось сохранить зашифрованный ключ'));
     localStorage.removeItem(storeKey());
   }
   async function openVault(password) {
@@ -83,7 +197,7 @@
     const key = await aesKey(password, unb64(v.salt), v.rounds);
     try {
       return hex(new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(v.iv) }, key, unb64(v.ct))));
-    } catch (e) { throw new Error('Неверный пароль'); }
+    } catch (e) { throw new Error(L('Неверный пароль')); }
   }
   function screen(id) {
     for (const x of ['welcome', 'backup', 'wallet', 'unlock', 'setpw']) show(x, x === id);
@@ -119,15 +233,15 @@
       $('incoming').textContent = b.incoming;
       $('outgoing').textContent = b.outgoing;
       $('height').textContent = b.height;
-      $('net').textContent = (info.chain === 'main' ? 'основная сеть' : 'сеть ' + info.chain) + ' · блок ' + b.height;
+      $('net').textContent = (info.chain === 'main' ? L('основная сеть') : L('сеть ') + info.chain) + L(' · блок ') + b.height;
       const ul = $('received'); ul.textContent = '';
-      if (!b.received.length) { const li = document.createElement('li'); li.textContent = 'Пока пусто'; ul.appendChild(li); }
+      if (!b.received.length) { const li = document.createElement('li'); li.textContent = L('Пока пусто'); ul.appendChild(li); }
       for (const r of b.received.slice(0, 10)) {
         const li = document.createElement('li');
         const left = document.createElement('span');
-        left.textContent = '+' + r.amount + ' BTQ' + (r.coinbase ? ' (майнинг)' : '');
+        left.textContent = '+' + r.amount + ' BTQ' + (r.coinbase ? L(' (майнинг)') : '');
         const right = document.createElement('span');
-        right.textContent = r.confirmations ? r.confirmations + ' подтв.' : 'ждёт блока';
+        right.textContent = r.confirmations ? r.confirmations + L(' подтв.') : L('ждёт блока');
         li.append(left, right); ul.appendChild(li);
       }
     } catch (e) { $('balance').textContent = '?'; msg('sendMsg', e.message, 'bad'); }
@@ -152,33 +266,33 @@
     const h = t.replace(/\s+/g, '');
     if (/^[0-9a-f]{64}$/.test(h)) return h;
     const words = t.split(/\s+/);
-    if (words.length !== 24) throw new Error('Введите 24 слова или ключ из 64 символов 0-9, a-f');
+    if (words.length !== 24) throw new Error(L('Введите 24 слова или ключ из 64 символов 0-9, a-f'));
     let bits = '';
-    for (const w of words) { const i = WORDS.indexOf(w); if (i < 0) throw new Error('Неизвестное слово: ' + w); bits += i.toString(2).padStart(11, '0'); }
+    for (const w of words) { const i = WORDS.indexOf(w); if (i < 0) throw new Error(L('Неизвестное слово: ') + w); bits += i.toString(2).padStart(11, '0'); }
     const seed = new Uint8Array(32); for (let i = 0; i < 32; i++) seed[i] = parseInt(bits.slice(i * 8, i * 8 + 8), 2);
     const cs = new Uint8Array(await crypto.subtle.digest('SHA-256', seed))[0];
-    if (cs !== parseInt(bits.slice(256), 2)) throw new Error('В словах ошибка: не сходится контрольная сумма');
+    if (cs !== parseInt(bits.slice(256), 2)) throw new Error(L('В словах ошибка: не сходится контрольная сумма'));
     return hex(seed);
   }
   async function showBackup(seedHex) {
     const w = await seedWords(seedHex);
-    $('seedText').textContent = w.map((x, i) => (i + 1) + '. ' + x).join('  ') + '\n\nИли ключом: ' + seedHex;
+    $('seedText').textContent = w.map((x, i) => (i + 1) + '. ' + x).join('  ') + L('\n\nИли ключом: ') + seedHex;
   }
 
   async function start() {
     try {
       await loadWasm();
       info = await api('info');
-      $('net').textContent = (info.chain === 'main' ? 'основная сеть' : 'сеть ' + info.chain) + ' · блок ' + info.height;
+      $('net').textContent = (info.chain === 'main' ? L('основная сеть') : L('сеть ') + info.chain) + L(' · блок ') + info.height;
       if (localStorage.getItem(vaultKey())) { screen('unlock'); $('unlockPw').focus(); }
       else if (localStorage.getItem(storeKey())) {
         seed = localStorage.getItem(storeKey());
-        askPassword('Защитите кошелёк паролем', 'Ключ этого кошелька хранится на устройстве без пароля. Задайте пароль: ключ будет зашифрован, и без пароля кошелёк больше не откроется.', openWallet);
+        askPassword(L('Защитите кошелёк паролем'), L('Ключ этого кошелька хранится на устройстве без пароля. Задайте пароль: ключ будет зашифрован, и без пароля кошелёк больше не откроется.'), openWallet);
       } else screen('welcome');
     } catch (e) {
-      $('net').textContent = 'нет связи с узлом';
+      $('net').textContent = L('нет связи с узлом');
       show('welcome', true);
-      msg('welcomeMsg', 'Не удалось подключиться к узлу: ' + e.message, 'bad');
+      msg('welcomeMsg', L('Не удалось подключиться к узлу: ') + e.message, 'bad');
     }
   }
 
@@ -186,7 +300,7 @@
   $('create').onclick = () => {
     seed = newSeed();
     showBackup(seed).catch((e) => alert(e.message));
-    backupThen = () => askPassword('Пароль кошелька', 'Задайте пароль. Ключ будет храниться на устройстве только в зашифрованном виде, и без пароля кошелёк не откроется.', openWallet);
+    backupThen = () => askPassword(L('Пароль кошелька'), L('Задайте пароль. Ключ будет храниться на устройстве только в зашифрованном виде, и без пароля кошелёк не откроется.'), openWallet);
     screen('backup');
   };
   $('backupDone').onclick = () => {
@@ -196,25 +310,25 @@
   $('restore').onclick = async () => {
     try { seed = await parseSeed($('restoreSeed').value); } catch (e) { msg('welcomeMsg', e.message, 'bad'); return; }
     $('restoreSeed').value = '';
-    askPassword('Пароль кошелька', 'Задайте пароль для этого устройства. Ключ будет храниться только в зашифрованном виде.', openWallet);
+    askPassword(L('Пароль кошелька'), L('Задайте пароль для этого устройства. Ключ будет храниться только в зашифрованном виде.'), openWallet);
   };
   $('setpwBtn').onclick = async () => {
     const a = $('pw1').value, b = $('pw2').value;
-    if (a.length < 8) { msg('setpwMsg', 'Пароль слишком короткий: нужно не меньше 8 символов', 'bad'); return; }
-    if (a !== b) { msg('setpwMsg', 'Пароли не совпадают', 'bad'); return; }
-    $('setpwBtn').disabled = true; msg('setpwMsg', 'Шифрую ключ…');
+    if (a.length < 8) { msg('setpwMsg', L('Пароль слишком короткий: нужно не меньше 8 символов'), 'bad'); return; }
+    if (a !== b) { msg('setpwMsg', L('Пароли не совпадают'), 'bad'); return; }
+    $('setpwBtn').disabled = true; msg('setpwMsg', L('Шифрую ключ…'));
     try {
       await saveVault(getSeed(), a);
       $('pw1').value = ''; $('pw2').value = '';
       const f = afterPw; afterPw = null;
       if (f) await f(); else screen('wallet');
-      if (f === null) msg('sendMsg', 'Пароль изменён', 'ok');
+      if (f === null) msg('sendMsg', L('Пароль изменён'), 'ok');
     } catch (e) { msg('setpwMsg', e.message, 'bad'); }
     $('setpwBtn').disabled = false;
   };
   $('setpwCancel').onclick = () => { afterPw = null; screen('wallet'); };
   $('unlockBtn').onclick = async () => {
-    $('unlockBtn').disabled = true; msg('unlockMsg', 'Проверяю пароль…');
+    $('unlockBtn').disabled = true; msg('unlockMsg', L('Проверяю пароль…'));
     try {
       seed = await openVault($('unlockPw').value);
       $('unlockPw').value = ''; msg('unlockMsg', '');
@@ -225,30 +339,30 @@
   $('unlockPw').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('unlockBtn').click(); });
   $('lock').onclick = lockWallet;
   $('changePw').onclick = async () => {
-    const pw = prompt('Введите текущий пароль кошелька');
+    const pw = prompt(L('Введите текущий пароль кошелька'));
     if (pw === null) return;
-    try { if (await openVault(pw) !== getSeed()) throw new Error('Неверный пароль'); }
+    try { if (await openVault(pw) !== getSeed()) throw new Error(L('Неверный пароль')); }
     catch (e) { msg('sendMsg', e.message, 'bad'); return; }
-    askPassword('Сменить пароль', 'Введите новый пароль. Старый перестанет подходить.', null, true);
+    askPassword(L('Сменить пароль'), L('Введите новый пароль. Старый перестанет подходить.'), null, true);
   };
   $('refresh').onclick = refresh;
   $('copy').onclick = async () => {
-    try { await navigator.clipboard.writeText(address); $('copy').textContent = 'Скопировано'; }
-    catch (e) { const r = document.createRange(); r.selectNodeContents($('address')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); $('copy').textContent = 'Выделено, скопируйте вручную'; }
-    setTimeout(() => { $('copy').textContent = 'Скопировать адрес'; }, 2500);
+    try { await navigator.clipboard.writeText(address); $('copy').textContent = L('Скопировано'); }
+    catch (e) { const r = document.createRange(); r.selectNodeContents($('address')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); $('copy').textContent = L('Выделено, скопируйте вручную'); }
+    setTimeout(() => { $('copy').textContent = L('Скопировать адрес'); }, 2500);
   };
-  $('all').onclick = () => { $('amount').value = 'всё'; };
+  $('all').onclick = () => { $('amount').value = L('всё'); };
 
   $('prepare').onclick = async () => {
     msg('sendMsg', ''); pending = null; show('confirm', false);
     const to = $('to').value.trim();
     let amount = $('amount').value.trim().replace(',', '.');
-    if (amount === 'всё') amount = 'all';
-    if (!to || !amount) { msg('sendMsg', 'Укажите адрес и сумму', 'bad'); return; }
+    if (amount === L('всё')) amount = 'all';
+    if (!to || !amount) { msg('sendMsg', L('Укажите адрес и сумму'), 'bad'); return; }
     $('prepare').disabled = true;
     try {
       pending = await api('prepare', { from: address, to, amount });
-      $('summary').textContent = 'Получатель: ' + pending.to + '\nСумма: ' + pending.amount + ' BTQ\nКомиссия: ' + pending.fee + ' BTQ';
+      $('summary').textContent = L('Получатель: ') + pending.to + L('\nСумма: ') + pending.amount + L(' BTQ\nКомиссия: ') + pending.fee + ' BTQ';
       show('confirm', true);
     } catch (e) { msg('sendMsg', e.message, 'bad'); }
     $('prepare').disabled = false;
@@ -261,23 +375,23 @@
       const seed = getSeed();
       const signatures = pending.sighashes.map((h) => signHash(seed, h));
       const r = await api('send', { tx: pending.tx, signatures, pubkey });
-      msg('sendMsg', 'Отправлено. Номер перевода:\n' + r.txid, 'ok');
+      msg('sendMsg', L('Отправлено. Номер перевода:\n') + r.txid, 'ok');
       show('confirm', false); pending = null; $('amount').value = '';
       await refresh();
     } catch (e) { msg('sendMsg', e.message, 'bad'); }
     $('sign').disabled = false;
   };
   $('showSeed').onclick = async () => {
-    const pw = prompt('Введите пароль кошелька, чтобы показать ключ восстановления. Убедитесь, что экран никто не видит.');
+    const pw = prompt(L('Введите пароль кошелька, чтобы показать ключ восстановления. Убедитесь, что экран никто не видит.'));
     if (pw === null) return;
-    try { if (await openVault(pw) !== getSeed()) throw new Error('Неверный пароль'); }
+    try { if (await openVault(pw) !== getSeed()) throw new Error(L('Неверный пароль')); }
     catch (e) { msg('sendMsg', e.message, 'bad'); return; }
     showBackup(getSeed()).catch((e) => alert(e.message));
     backupThen = null; screen('backup'); window.scrollTo(0, 0);
   };
   function forgetWallet() {
-    if (!confirm('Удалить кошелёк с этого устройства? Без записанных 24 слов монеты будут потеряны.')) return;
-    if (prompt('Напишите УДАЛИТЬ для подтверждения') !== 'УДАЛИТЬ') return;
+    if (!confirm(L('Удалить кошелёк с этого устройства? Без записанных 24 слов монеты будут потеряны.'))) return;
+    if (prompt(L('Напишите УДАЛИТЬ для подтверждения')) !== L('УДАЛИТЬ')) return;
     localStorage.removeItem(storeKey()); localStorage.removeItem(vaultKey());
     location.reload();
   }
