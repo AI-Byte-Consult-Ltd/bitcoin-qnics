@@ -11,6 +11,26 @@ talks to one Bitcoin Quantum node. Status: **prototype, tested on regtest only**
   its spendable, immature (mined, < 100 confirmations) and pending balance, and
   the last outputs it received.
 - Sends BTQ to any address of the network, or the whole balance.
+- Keeps the key on the device only encrypted with the wallet password.
+
+## Wallet password
+
+The 32-byte seed is stored in localStorage only encrypted: PBKDF2-SHA256 with
+600 000 rounds and a random 16-byte salt derives an AES-256-GCM key; a random
+12-byte IV per save. Both are the browser's Web Crypto API, no own cryptography.
+Stored as `btq-vault-<chain>` = `{v, kdf, rounds, salt, iv, ct}`.
+
+- Create or restore: the wallet asks for a password (at least 8 characters,
+  typed twice) before it opens; the encrypted copy is read back before use.
+- Open: the password decrypts the seed; a wrong password fails the GCM tag
+  ("Неверный пароль"). Unlocked, the seed is held in memory only.
+- "Закрыть кошелёк" and 15 idle minutes drop the seed from memory.
+- Showing the 24 words and changing the password ask for the current password.
+- A wallet saved by an older version unencrypted (`btq-seed-<chain>`) asks for a
+  password on its next start; the plain copy is deleted after the encrypted one
+  is read back.
+- Forgotten password: delete the wallet from the device and restore it from the
+  24 words. The password does not replace the words.
 
 ## How it works
 
@@ -43,8 +63,10 @@ broadcast a transaction that already passes consensus):
 
 - The page trusts the node it talks to for the transaction it signs. Use it only
   with your own node.
-- Plain HTTP on the local network: the seed is kept in the browser's
-  localStorage without a password. Anyone with the unlocked device can spend.
+- The password protects the stored key against someone who copies the browser's
+  files or opens the page later. It does not protect against malware on the
+  device while the wallet is open, and a short password can be guessed offline
+  from a copied vault (600 000 PBKDF2 rounds slow that down, they do not stop it).
 - Phones see the wallet only on the same Wi-Fi as the node until the node is
   reachable from the internet (router port or our server, with HTTPS).
 - One address per wallet. No QR scanning in the wallet yet. No app-store apps yet.
@@ -70,6 +92,11 @@ inside the folded figure, the address QR outside on its back. See
   maturity, prepare, wrong-signature rejection, signed spend mined, send-all.
 - Manual end-to-end on regtest in headless Chromium: create wallet, mine to it,
   send 12.5 BTQ, send all; both spends were accepted and mined.
+- Manual end-to-end of the password (11.12.2026, headless Chromium, regtest):
+  short and mismatched passwords refused; localStorage holds only the vault;
+  wrong password refused, right one opens the same address; send after unlock
+  mined; password change (old refused, new opens); 24 words shown only with the
+  password; an old unencrypted wallet is migrated and its plain copy removed.
 - `contrib/btq-wallet/paper/test-paper.js`: BIP39 test vector and checksum, the
   printed address equals the node's, the secret box is hidden by at least two
   sheets on both sides in every model, and each printed sheet folded virtually
