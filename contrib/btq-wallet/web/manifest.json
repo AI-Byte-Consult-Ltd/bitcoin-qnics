@@ -1,6 +1,6 @@
 {
-  "name": "Bitcoin Quantum Wallet",
-  "short_name": "BTQ Wallet",
+  "name": "Bitcoin Qnics Wallet",
+  "short_name": "BQN Wallet",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

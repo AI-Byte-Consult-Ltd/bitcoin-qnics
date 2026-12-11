@@ -1,4 +1,4 @@
-﻿# Bitcoin Quantum test network: CPU mining to your quantum address.
+﻿# Bitcoin Qnics test network: CPU mining to your quantum address.
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path

@@ -1,12 +1,18 @@
-Bitcoin Quantum
-===============
+Bitcoin Qnics (BQN): Quantum-Proof Bitcoin
+==========================================
 
-**Bitcoin Quantum** is an independent hard fork of Bitcoin Core maintained by
+Name: the coin was called "Bitcoin Quantum" (BTQ) during development and
+was renamed to **Bitcoin Qnics**, ticker **BQN**, on 2026-12-12. Only the
+public name changed: consensus, addresses (bc1z...), network magic, ports,
+data directories and internal identifiers (btq-*, BTQ_*, the BQN/TapSighash
+tag) stay as they are.
+
+**Bitcoin Qnics** is an independent hard fork of Bitcoin Core maintained by
 AI Byte Consult Ltd. It is **not affiliated with, endorsed by, or part of the
 Bitcoin Core project**. The original MIT licence and copyright notices are kept
 unchanged (see [COPYING](COPYING)).
 
-Status (honest): Bitcoin Quantum shares Bitcoin's history up to block 979 499
+Status (honest): Bitcoin Qnics shares Bitcoin's history up to block 979 499
 and splits at block **979 500** with two-way replay protection, a difficulty
 reset and a per-block difficulty adjustment, on its own network (magic bytes,
 ports, data directory). Post-quantum ML-DSA-44 (FIPS 204) outputs (segwit v2)

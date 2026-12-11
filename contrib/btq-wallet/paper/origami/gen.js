@@ -1,5 +1,5 @@
 'use strict';
-// Precompute origami templates for the BTQ paper wallet.
+// Precompute origami templates for the BQN paper wallet.
 const F = require('./fold.js'); const { MODELS } = require('./models.js'); const { findQR } = require('./place.js');
 const S = [1, 0, 0, -1, 0, 1];               // sheet (y up) -> svg (y down)
 const svgM = (A) => [A[0], A[2], A[1], A[3], A[4], A[5]].map((v) => +v.toFixed(6));

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""BTQ block relay, mining-node side (the laptop).
+"""BQN block relay, mining-node side (the laptop).
 
 Every few seconds compares the local tip with the server's and sends the
 missing blocks (raw hex from getblock verbosity 0) to the server's
@@ -37,7 +37,7 @@ def server(args, token, path, body=None):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="BTQ block relay (mining node side)")
+    ap = argparse.ArgumentParser(description="BQN block relay (mining node side)")
     ap.add_argument("--datadir", required=True)
     ap.add_argument("--rpcurl", default="http://127.0.0.1:8432/")
     ap.add_argument("--server", required=True, help="https://explorer-host (the relay is under /relay/)")

@@ -1,4 +1,4 @@
-# Bitcoin Quantum origami paper wallet
+# Bitcoin Qnics origami paper wallet
 
 `btq-paper-wallet.html` is a single offline page. It makes a new key (or takes an
 existing one), and prints two A4 sheets (or one: the square with small folding
@@ -12,7 +12,7 @@ diagrams under it), in colour or black-and-white outlines (saves toner):
 
 The words are the 32-byte ML-DSA-44 key written with the BIP39 English word list
 and checksum. They are not run through BIP39's PBKDF2, so they do not open Bitcoin
-wallets, and a Bitcoin seed phrase does not open a BTQ wallet. The web wallet
+wallets, and a Bitcoin seed phrase does not open a BQN wallet. The web wallet
 (`../web`) restores a wallet from these 24 words or from the 64-character key.
 
 Nothing leaves the page: no network requests, the key is not stored. Print on a

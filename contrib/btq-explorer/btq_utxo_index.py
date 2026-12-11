@@ -5,8 +5,8 @@ Input:  the file written by `bitcoin-cli dumptxoutset <path> latest`
 Output: SQLite with table addr(address, total, utxos) and meta(k, v)
         (base_height, base_hash, coins, total_sat, complete=1).
 
-BTQ Explorer uses it to show any address balance instantly:
-    balance = addr.total (at base_height) + BTQ changes indexed after base_height
+BQN Explorer uses it to show any address balance instantly:
+    balance = addr.total (at base_height) + BQN changes indexed after base_height
 
 Plain Python 3 standard library. Coins without an address (bare P2PK,
 multisig, non-standard scripts) are counted but not indexed, the same as

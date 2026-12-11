@@ -1,13 +1,13 @@
-# BTQ Explorer (Bitcoin Quantum Explorer) v1
+# BQN Explorer (Bitcoin Qnics Explorer) v1
 
-A small block explorer for Bitcoin Quantum, written from scratch in plain
+A small block explorer for Bitcoin Qnics, written from scratch in plain
 Python 3 (standard library only). It reads a local `bitcoind` over JSON-RPC
 and serves web pages. It is read-only: it calls only a fixed list of RPC methods
 (`READ_ONLY_METHODS` in the code) and never touches wallets or keys.
 
 ## What it shows
 
-- **Home:** the chain height, BTQ blocks and transactions, difficulty, unconfirmed
+- **Home:** the chain height, BQN blocks and transactions, difficulty, unconfirmed
   transactions, the latest blocks, and the coins under quantum protection: total
   on bc1z… addresses, how many such addresses hold coins, and their share of all coins
   (share needs `--addr-index`; supply = index total + new coins since, checked
@@ -19,13 +19,13 @@ and serves web pages. It is read-only: it calls only a fixed list of RPC methods
 - **Address** (`/address/<address>`):
   - type: 1…, 3…, bc1q…, bc1p…, or quantum bc1z… (witness v2);
   - balance, including coins inherited 1:1 at the fork;
-  - every BTQ transaction since block 979 500.
+  - every BQN transaction since block 979 500.
 - **Search:** by block height, block hash, transaction id or address.
 - **JSON:** `/api/status` (incl. `quantum`), `/api/mempool` and `/api/address/<address>`.
 
 ## How it works
 
-- An indexer thread stores every block from 979 500 (the first BTQ block) in SQLite. That covers blocks, transactions and per-address balance changes. It handles reorgs.
+- An indexer thread stores every block from 979 500 (the first BQN block) in SQLite. That covers blocks, transactions and per-address balance changes. It handles reorgs.
 - Address balances come from `scantxoutset addr(<address>)` over the full UTXO set, which includes everything inherited from Bitcoin at block 979 499.
   - One scan takes about 100 s on a laptop (161 M UTXOs), and only one scan runs at a time. The queue holds at most 20 addresses.
   - The result is cached together with the height it was taken at. Changes from blocks indexed after that height are added on top, so a cached balance stays exact.
@@ -48,7 +48,7 @@ python btq_explorer.py --datadir C:\NICS\BitcoinQuantum\mainnet-data [--bind 127
 
 | Option | What it does |
 |---|---|
-| `--rpcurl` | Node RPC address (default `http://127.0.0.1:8432/`, the BTQ mainnet RPC port). |
+| `--rpcurl` | Node RPC address (default `http://127.0.0.1:8432/`, the BQN mainnet RPC port). |
 | `--rpcuser` / `--rpcpassword` | Use these instead of the `.cookie` file in `--datadir`. |
 | `--db` | SQLite path (default `data/btq-explorer.sqlite` next to the script). |
 | `--fork-height`, `--hrp` | Only for test chains (the regtest test uses `--fork-height 1 --hrp bcrt`). |
@@ -74,14 +74,14 @@ index (`"source": "index"`) after more blocks are mined.
 
 Without an index, the first lookup of an address runs `scantxoutset` (~2 minutes
 on mainnet). For a public server, build the index once from the UTXO set at the
-fork parent, before any BTQ block arrives:
+fork parent, before any BQN block arrives:
 
     bitcoin-cli dumptxoutset /data/utxo-979499.dat latest
     python3 btq_utxo_index.py --dump /data/utxo-979499.dat --out data/addrindex.sqlite \
         --base-height 979499 --base-hash <hash of block 979499>
     python3 btq_explorer.py --datadir ... --addr-index data/addrindex.sqlite
 
-The explorer then shows balance = index total at block 979 499 + BTQ changes it
+The explorer then shows balance = index total at block 979 499 + BQN changes it
 indexed since. On mainnet (11.12.2026) the index holds 57 235 182 addresses and
 its total equals `gettxoutsetinfo` to the satoshi. Coins without an address
 (bare P2PK, bare multisig, non-standard scripts) are not indexed, as with
@@ -94,7 +94,7 @@ its total equals `gettxoutsetinfo` to the satoshi. Coins without an address
 - Without `--addr-index`, balances come from scans, so the first lookup of an
   address takes ~2 minutes.
 
-NICS AI ECOSYSTEM powered by AI Byte Consult Ltd · Bitcoin Quantum is an independent fork, not affiliated with Bitcoin Core
+NICS AI ECOSYSTEM powered by AI Byte Consult Ltd · Bitcoin Qnics is an independent fork, not affiliated with Bitcoin Core
 
 ## Public server and block relay
 

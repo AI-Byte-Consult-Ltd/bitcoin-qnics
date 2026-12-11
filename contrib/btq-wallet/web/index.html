@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f172a">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="BTQ Wallet">
+<meta name="apple-mobile-web-app-title" content="BQN Wallet">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg">
 <link rel="apple-touch-icon" href="icon.svg">
-<title>Bitcoin Quantum Wallet</title>
+<title>Bitcoin Qnics Wallet</title>
 <style>
   :root { color-scheme: dark; --bg:#0f172a; --card:#1e293b; --line:#334155; --text:#e2e8f0; --muted:#94a3b8; --accent:#f59e0b; --ok:#22c55e; --bad:#ef4444; }
   * { box-sizing: border-box; }
@@ -44,7 +44,7 @@
 </head>
 <body>
 <main>
-  <header><img src="icon.svg" alt=""><div style="flex:1"><h1>Bitcoin Quantum</h1><small id="net">подключение к узлу…</small></div><a id="lang" href="#" style="color:var(--muted);font-size:13px">English</a></header>
+  <header><img src="icon.svg" alt=""><div style="flex:1"><h1>Bitcoin Qnics</h1><small id="net">подключение к узлу…</small></div><a id="lang" href="#" style="color:var(--muted);font-size:13px">English</a></header>
 
   <section id="welcome" class="card hidden">
     <h2>Новый кошелёк</h2>
@@ -90,7 +90,7 @@
   <section id="wallet" class="hidden">
     <div class="card">
       <h2>Баланс</h2>
-      <div class="big"><span id="balance">…</span> BTQ</div>
+      <div class="big"><span id="balance">…</span> BQN</div>
       <div class="row"><span>Созревают (намайненные, 100 блоков)</span><span id="immature">0</span></div>
       <div class="row"><span>Входящие, без подтверждения</span><span id="incoming">0</span></div>
       <div class="row"><span>Отправляются</span><span id="outgoing">0</span></div>
@@ -108,7 +108,7 @@
       <h2>Перевод</h2>
       <label for="to">Адрес получателя</label>
       <input id="to" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="bc1z…">
-      <label for="amount">Сумма, BTQ</label>
+      <label for="amount">Сумма, BQN</label>
       <div class="inline"><input id="amount" inputmode="decimal" placeholder="0.5"><button id="all" class="ghost" style="margin-top:0;flex:0 0 90px">Всё</button></div>
       <button id="prepare">Далее</button>
       <div id="confirm" class="hidden">
@@ -120,8 +120,8 @@
     </div>
 
     <div class="card">
-      <h2>Перенести BTQ со старого адреса Bitcoin</h2>
-      <p class="row" style="display:block">У каждого, у кого были биткоины на блоке 979 499, столько же BTQ на тех же адресах. Введите ключ этого адреса (WIF: 5…, K…, L…) или сид-фразу Bitcoin-кошелька (12 или 24 слова). Кошелёк найдёт BTQ и перенесёт их на ваш квантовый адрес. Ключ не покидает это устройство, биткоины в сети Bitcoin не двигаются.</p>
+      <h2>Перенести BQN со старого адреса Bitcoin</h2>
+      <p class="row" style="display:block">У каждого, у кого были биткоины на блоке 979 499, столько же BQN на тех же адресах. Введите ключ этого адреса (WIF: 5…, K…, L…) или сид-фразу Bitcoin-кошелька (12 или 24 слова). Кошелёк найдёт BQN и перенесёт их на ваш квантовый адрес. Ключ не покидает это устройство, биткоины в сети Bitcoin не двигаются.</p>
       <label for="legacyKey">Ключ WIF или сид-фраза Bitcoin</label>
       <textarea id="legacyKey" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
       <label for="legacyPass">Дополнительная фраза к сид-фразе (если была, обычно пусто)</label>
@@ -148,7 +148,7 @@
       <button id="forget" class="danger">Удалить кошелёк с этого устройства</button>
     </div>
   </section>
-  <footer>NICS AI ECOSYSTEM powered by AI Byte Consult Ltd<br>Bitcoin Quantum · MIT</footer>
+  <footer>NICS AI ECOSYSTEM powered by AI Byte Consult Ltd<br>Bitcoin Qnics · MIT</footer>
 </main>
 <script src="app.js"></script>
 </body>

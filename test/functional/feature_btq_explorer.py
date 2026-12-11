@@ -70,7 +70,7 @@ class BTQExplorerTest(BitcoinTestFramework):
             self.log.info("Home, block and transaction pages")
             code, page = self.get("/")
             assert_equal(code, 200)
-            assert "BTQ Explorer" in page and "not affiliated with Bitcoin Core" in page
+            assert "BQN Explorer" in page and "not affiliated with Bitcoin Core" in page
             code, page = self.get("/block/1")
             assert_equal(code, 200)
             block = node.getblock(node.getblockhash(1))

@@ -1,4 +1,4 @@
-# Bitcoin Quantum: balance of your mining address (from quantum-key.json).
+# Bitcoin Qnics: balance of your mining address (from quantum-key.json).
 param([string]$Data)
 $ErrorActionPreference = "Continue"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -16,4 +16,4 @@ Write-Host "Scanning the coin database, about 2 minutes..."
 $scan = BtqCliJson scantxoutset start $desc
 Write-Host "Address:  $($key.address)"
 Write-Host "Height:   $height (fork at 979 500)"
-Write-Host "Balance:  $($scan.total_amount) BTQ (mining rewards become spendable after 100 blocks)"
+Write-Host "Balance:  $($scan.total_amount) BQN (mining rewards become spendable after 100 blocks)"
