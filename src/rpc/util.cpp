@@ -6,6 +6,7 @@
 
 #include <arith_uint256.h>
 #include <chain.h>
+#include <chainparams.h>
 #include <common/args.h>
 #include <common/messages.h>
 #include <common/types.h>
@@ -1424,7 +1425,15 @@ std::vector<RPCResult> ScriptPubKeyDoc() {
 
 uint256 GetTarget(const CBlockIndex& blockindex, const uint256 pow_limit)
 {
-    arith_uint256 target{*CHECK_NONFATAL(DeriveTarget(blockindex.nBits, pow_limit))};
+    // Bitcoin Qnics: from BTQRandomXHeight blocks are RandomX, whose targets
+    // are measured against powLimitRandomX (see pow.cpp). Every caller passes
+    // the SHA-256 powLimit, so pick the RandomX limit here by height.
+    uint256 limit{pow_limit};
+    const Consensus::Params& consensus{Params().GetConsensus()};
+    if (pow_limit == consensus.powLimit && consensus.BTQRandomXActive(blockindex.nHeight)) {
+        limit = consensus.powLimitRandomX;
+    }
+    arith_uint256 target{*CHECK_NONFATAL(DeriveTarget(blockindex.nBits, limit))};
     return ArithToUint256(target);
 }
 
