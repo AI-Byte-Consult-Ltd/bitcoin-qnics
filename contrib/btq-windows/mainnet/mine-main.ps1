@@ -13,12 +13,19 @@ $height = BtqCli getblockcount
 if ($LASTEXITCODE -ne 0) { Write-Host "Узел не отвечает. Запустите 2-start-btq.bat и подождите минуту." -ForegroundColor Red; exit 1 }
 if ([int]$height -lt 979499) { Write-Host "История Bitcoin ещё не скачана: блок $height из 979 499." -ForegroundColor Red; exit 1 }
 
+# Mining needs only the address (mining-address.txt, public). The key file can then
+# be kept encrypted (e.g. a 7-Zip archive with a password); it is not read here.
 $keyFile = Join-Path $here "quantum-key-MAINNET.json"
-if (-not (Test-Path $keyFile)) {
-    BtqCli createquantumkey | Set-Content -Encoding UTF8 $keyFile
-    Write-Host "Создан квантовый ключ основной сети: quantum-key-MAINNET.json. Это настоящие деньги: сделайте копию файла на флешку." -ForegroundColor Yellow
+$addrFile = Join-Path $here "mining-address.txt"
+if (-not (Test-Path $addrFile)) {
+    if (-not (Test-Path $keyFile)) {
+        BtqCli createquantumkey | Set-Content -Encoding UTF8 $keyFile
+        Write-Host "Создан квантовый ключ основной сети: quantum-key-MAINNET.json. Это настоящие деньги: сделайте копию файла на флешку." -ForegroundColor Yellow
+    }
+    (Get-Content $keyFile -Raw | ConvertFrom-Json).address | Set-Content -Encoding ASCII $addrFile
 }
-$key = Get-Content $keyFile -Raw | ConvertFrom-Json
+$key = [pscustomobject]@{ address = (Get-Content $addrFile -Raw).Trim() }
+if ($key.address -notmatch '^bc1z[02-9ac-hj-np-z]{58}$') { Write-Host "В mining-address.txt не квантовый адрес bc1z: $($key.address)" -ForegroundColor Red; exit 1 }
 Write-Host "Адрес для наград: $($key.address)" -ForegroundColor Cyan
 Write-Host "Потоков майнинга: $Threads. Остановить: закрыть окно."
 

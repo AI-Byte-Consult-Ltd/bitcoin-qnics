@@ -6,9 +6,9 @@ $cli = Join-Path $here "bitcoin-cli.exe"
 $net = @("-datadir=C:\NICS\BitcoinQuantum\mainnet-data")
 function BtqCli { (& $cli @net @args) -join "`n" }
 function BtqCliJson { BtqCli @args | ConvertFrom-Json }
-$keyFile = Join-Path $here "quantum-key-MAINNET.json"
-if (-not (Test-Path $keyFile)) { Write-Host "Ключа ещё нет: запустите 3-mine.bat."; exit 1 }
-$key = Get-Content $keyFile -Raw | ConvertFrom-Json
+$addrFile = Join-Path $here "mining-address.txt"
+if (-not (Test-Path $addrFile)) { Write-Host "Адреса ещё нет: запустите 3-mine.bat."; exit 1 }
+$key = [pscustomobject]@{ address = (Get-Content $addrFile -Raw).Trim() }
 $height = [int](BtqCli getblockcount)
 $desc = '[\"addr(' + $key.address + ')\"]'
 $scan = BtqCliJson scantxoutset start $desc
