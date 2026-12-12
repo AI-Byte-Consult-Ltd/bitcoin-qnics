@@ -11,6 +11,7 @@
 #include <pow.h>
 #include <pow_randomx.h>
 #include <randomx.h>
+#include <rpc/util.h>
 #include <primitives/transaction.h>
 #include <script/interpreter.h>
 #include <script/script.h>
@@ -316,6 +317,21 @@ BOOST_FIXTURE_TEST_CASE(import_bitcoin_block_file, TestingSetup)
     LOCK(cs_main);
     BOOST_CHECK_EQUAL(m_node.chainman->ActiveChain().Height(), 1);
     BOOST_CHECK_EQUAL(m_node.chainman->ActiveChain().Tip()->GetBlockHash().GetHex(), "00000000839a8e6886ab5951d76f411475428afc90947ee320161bbf18eb6048");
+}
+
+BOOST_AUTO_TEST_CASE(rpc_target_of_randomx_block)
+{
+    // getblockheader/getblock/getmininginfo report a block's target through
+    // GetTarget(); a RandomX block's nBits lies above the SHA-256 powLimit.
+    const auto& consensus{Params().GetConsensus()};
+    CBlockIndex index;
+    index.nHeight = consensus.BTQRandomXHeight;
+    index.nBits = UintToArith256(consensus.powLimitRandomX).GetCompact();
+    BOOST_CHECK(GetTarget(index, consensus.powLimit) == ArithToUint256(arith_uint256{}.SetCompact(index.nBits)));
+    // A SHA-256 block keeps the SHA-256 limit.
+    index.nHeight = consensus.BTQRandomXHeight - 1;
+    index.nBits = UintToArith256(consensus.powLimit).GetCompact();
+    BOOST_CHECK(GetTarget(index, consensus.powLimit) == ArithToUint256(arith_uint256{}.SetCompact(index.nBits)));
 }
 
 BOOST_AUTO_TEST_SUITE_END()
