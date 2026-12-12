@@ -106,6 +106,22 @@
     'Не похоже ни на ключ WIF, ни на сид-фразу из 12–24 слов': 'This is neither a WIF key nor a 12–24 word seed phrase',
     'Ключ WIF повреждён: не сходится контрольная сумма': 'The WIF key is damaged: the checksum does not match',
     'Это ключ другой сети': 'This key is for another network',
+    'Узел назвал чужой адрес. Кошелёк остановлен.': 'The node named a different address. The wallet stopped.',
+    'Неверная сумма': 'Invalid amount',
+    'Неверный адрес получателя или адрес другой сети': 'Invalid recipient address or an address of another network',
+    'Перевод не прошёл проверку кошелька, подпись отменена: ': 'The transaction failed the wallet check, signing cancelled: ',
+    '\nСдача на ваш адрес: ': '\nChange to your address: ',
+    '\n✓ Проверено кошельком': '\n✓ Checked by the wallet',
+    'узел не описал тратимые монеты': 'the node did not describe the coins being spent',
+    'перевод тратит монету, которая вам не принадлежит': 'the transaction spends a coin that is not yours',
+    'неверный адрес получателя': 'invalid recipient address',
+    'пустой выход': 'empty output',
+    'перевод платит на адрес, которого вы не вводили': 'the transaction pays an address you did not enter',
+    'введённый вами получатель не получает денег': 'the recipient you entered is not paid',
+    'комиссия отрицательная или больше 0.01 BQN': 'the fee is negative or above 0.01 BQN',
+    'сумма отличается от введённой': 'the amount differs from what you entered',
+    'перевод заблокирован по времени': 'the transaction is time-locked',
+    'узел просит подписать не этот перевод': 'the node asked to sign something other than this transaction',
     'В сид-фразе ошибка: не сходится контрольная сумма': 'The seed phrase contains an error: the checksum does not match',
   };
   const saved = localStorage.getItem('btq-lang');
@@ -131,6 +147,163 @@
   }
   document.addEventListener('DOMContentLoaded', () => { translateDom(); langSwitch(); });
 })();
+
+// ---- BEGIN tx-verify (checked like a hardware wallet; also run by test-verify.mjs) ----
+// The node prepares the transaction, but the wallet trusts nothing it says: it
+// parses the transaction itself, checks that every input is its own coin, that
+// the recipient and amount are exactly what was typed and that any other output
+// is change to its own address, works out the fee, and computes the signature
+// hashes itself. The hashes commit to all spent amounts, so a node that lies
+// about them only gets an invalid signature.
+globalThis.BTQVerify = (function () {
+  'use strict';
+  const unhex = (s) => { if (!/^([0-9a-f]{2})*$/i.test(s)) throw new Error('not hex'); const a = new Uint8Array(s.length / 2); for (let i = 0; i < a.length; i++) a[i] = parseInt(s.substr(i * 2, 2), 16); return a; };
+  const hex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+  const cat = (...a) => { const o = new Uint8Array(a.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of a) { o.set(x, i); i += x.length; } return o; };
+  const sha256 = async (b) => new Uint8Array(await crypto.subtle.digest('SHA-256', b));
+  const u32 = (n) => { const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, n >>> 0, true); return b; };
+  const i64 = (n) => { const b = new Uint8Array(8); new DataView(b.buffer).setBigInt64(0, BigInt(n), true); return b; };
+  const varint = (n) => n < 0xfd ? Uint8Array.of(n) : n <= 0xffff ? Uint8Array.of(0xfd, n & 255, n >> 8) : cat(Uint8Array.of(0xfe), u32(n));
+
+  // bech32 / bech32m (BIP173 / BIP350)
+  const CS = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l';
+  function polymod(v) {
+    const G = [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3]; let c = 1;
+    for (const x of v) { const b = c >>> 25; c = ((c & 0x1ffffff) << 5) ^ x; for (let i = 0; i < 5; i++) if ((b >>> i) & 1) c ^= G[i]; }
+    return c >>> 0;
+  }
+  const hrpExpand = (h) => [...[...h].map((c) => c.charCodeAt(0) >> 5), 0, ...[...h].map((c) => c.charCodeAt(0) & 31)];
+  function convert(data, from, to, pad) {
+    let acc = 0, bits = 0; const out = [], max = (1 << to) - 1;
+    for (const v of data) { acc = (acc << from) | v; bits += from; while (bits >= to) { bits -= to; out.push((acc >> bits) & max); } }
+    if (pad) { if (bits) out.push((acc << (to - bits)) & max); } else if (bits >= from || ((acc << (to - bits)) & max)) return null;
+    return out;
+  }
+  function segwitDecode(hrp, addr) {
+    const a = addr.toLowerCase();
+    if (addr !== a && addr !== addr.toUpperCase()) return null;
+    const p = a.lastIndexOf('1');
+    if (p < 1 || a.slice(0, p) !== hrp || a.length > 90) return null;
+    const d = [...a.slice(p + 1)].map((c) => CS.indexOf(c));
+    if (d.length < 7 || d.some((x) => x < 0)) return null;
+    const ver = d[0], chk = polymod([...hrpExpand(hrp), ...d]);
+    if (chk !== (ver === 0 ? 1 : 0x2bc830a3)) return null;
+    const prog = convert(d.slice(1, -6), 5, 8, false);
+    if (!prog || prog.length < 2 || prog.length > 40 || ver > 16) return null;
+    if (ver === 0 && prog.length !== 20 && prog.length !== 32) return null;
+    return { ver, prog: Uint8Array.from(prog) };
+  }
+  function segwitEncode(hrp, ver, prog) {
+    const d = [ver, ...convert(prog, 8, 5, true)];
+    const p = polymod([...hrpExpand(hrp), ...d, 0, 0, 0, 0, 0, 0]) ^ (ver === 0 ? 1 : 0x2bc830a3);
+    return hrp + '1' + [...d, ...[0, 1, 2, 3, 4, 5].map((i) => (p >>> (5 * (5 - i))) & 31)].map((x) => CS[x]).join('');
+  }
+  const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+  async function b58check(s) {
+    let n = 0n;
+    for (const c of s) { const i = B58.indexOf(c); if (i < 0) return null; n = n * 58n + BigInt(i); }
+    let h = n.toString(16); if (h.length % 2) h = '0' + h;
+    const raw = cat(new Uint8Array(s.length - s.replace(/^1+/, '').length), h === '00' ? new Uint8Array(0) : unhex(h));
+    if (raw.length !== 25) return null;
+    const body = raw.slice(0, 21), chk = (await sha256(await sha256(body))).slice(0, 4);
+    return chk.every((x, i) => x === raw[21 + i]) ? body : null;
+  }
+  // scriptPubKey of an address, computed here (not by the node)
+  async function addressScript(addr, hrp) {
+    const sw = segwitDecode(hrp, addr.trim());
+    if (sw) return hex(cat(Uint8Array.of(sw.ver ? 0x50 + sw.ver : 0, sw.prog.length), sw.prog));
+    const b = await b58check(addr.trim());
+    if (!b) return null;
+    const main = hrp === 'bc';
+    if (b[0] === (main ? 0x00 : 0x6f)) return '76a914' + hex(b.slice(1)) + '88ac';
+    if (b[0] === (main ? 0x05 : 0xc4)) return 'a914' + hex(b.slice(1)) + '87';
+    return null;
+  }
+  // own witness v2 output: OP_2 PUSH32 SHA256(ML-DSA-44 public key)
+  async function ownScript(pubkeyHex) { return '5220' + hex(await sha256(unhex(pubkeyHex))); }
+  async function ownAddress(pubkeyHex, hrp) { return segwitEncode(hrp, 2, await sha256(unhex(pubkeyHex))); }
+
+  function parseTx(h) {
+    const b = unhex(h); let p = 0;
+    const need = (n) => { if (p + n > b.length) throw new Error('short transaction'); };
+    const take = (n) => { need(n); const r = b.slice(p, p + n); p += n; return r; };
+    const rd32 = () => { need(4); const v = new DataView(b.buffer, p, 4).getUint32(0, true); p += 4; return v; };
+    const rdvi = () => { const f = take(1)[0]; if (f < 0xfd) return f; if (f === 0xfd) { const r = take(2); return r[0] | (r[1] << 8); } if (f === 0xfe) return rd32(); throw new Error('bad size'); };
+    const version = new DataView(take(4).buffer).getInt32(0, true);
+    const nin = rdvi();
+    if (nin === 0) throw new Error('no inputs (or witness data)');
+    const vin = [];
+    for (let i = 0; i < nin; i++) {
+      const txid = take(32), vout = rd32(), ss = take(rdvi()), seq = rd32();
+      if (ss.length) throw new Error('input has a scriptSig');
+      vin.push({ prevout: cat(txid, u32(vout)), seq });
+    }
+    const nout = rdvi(), vout = [];
+    for (let i = 0; i < nout; i++) {
+      need(8); const value = new DataView(b.buffer, p, 8).getBigInt64(0, true); p += 8;
+      vout.push({ value, script: hex(take(rdvi())) });
+    }
+    const locktime = rd32();
+    if (p !== b.length) throw new Error('extra bytes after the transaction');
+    return { version, vin, vout, locktime };
+  }
+
+  async function tagged(tag, msg) { const t = await sha256(new TextEncoder().encode(tag)); return sha256(cat(t, t, msg)); }
+  // SignatureHashSchnorr(SIGHASH_DEFAULT | SIGHASH_FORKID, SigVersion::QUANTUM, forkid) of src/script/interpreter.cpp
+  async function sighashes(tx, spent) {
+    const sh = async (parts) => sha256(cat(...parts));
+    const prevouts = await sh(tx.vin.map((x) => x.prevout));
+    const amounts = await sh(spent.map((s) => i64(s.amount_sats)));
+    const scripts = await sh(spent.map((s) => { const sc = unhex(s.script); return cat(varint(sc.length), sc); }));
+    const seqs = await sh(tx.vin.map((x) => u32(x.seq)));
+    const outs = await sh(tx.vout.map((o) => { const sc = unhex(o.script); return cat(i64(o.value), varint(sc.length), sc); }));
+    const head = cat(Uint8Array.of(0x00, 0x40), u32(tx.version), u32(tx.locktime), prevouts, amounts, scripts, seqs, outs, Uint8Array.of(2 << 1));
+    const res = [];
+    for (let i = 0; i < tx.vin.length; i++) res.push(hex(await tagged('BTQ/TapSighash', cat(head, u32(i)))));
+    return res;
+  }
+
+  const MAX_FEE = 1000000n;  // 0.01 BQN: a bigger fee is refused, whatever the node says
+  // Returns { to, amount, fee, change, sighashes } checked here; throws on any mismatch.
+  async function check(p, typed, pubkeyHex, hrp, tipHeight) {
+    const tx = parseTx(p.tx);
+    const own = await ownScript(pubkeyHex);
+    if (!Array.isArray(p.spent) || p.spent.length !== tx.vin.length) throw new Error('узел не описал тратимые монеты');
+    for (const s of p.spent) {
+      if (s.script !== own) throw new Error('перевод тратит монету, которая вам не принадлежит');
+      if (!Number.isSafeInteger(s.amount_sats) || s.amount_sats <= 0) throw new Error('узел не описал тратимые монеты');
+    }
+    const toScript = await addressScript(typed.to, hrp);
+    if (!toScript) throw new Error('неверный адрес получателя');
+    let paid = 0n, change = 0n, toCount = 0;
+    for (const o of tx.vout) {
+      if (o.value <= 0n) throw new Error('пустой выход');
+      if (o.script === toScript && toCount === 0) { paid += o.value; toCount++; }
+      else if (o.script === own) change += o.value;
+      else throw new Error('перевод платит на адрес, которого вы не вводили');
+    }
+    if (toCount !== 1) throw new Error('введённый вами получатель не получает денег');
+    const inSum = p.spent.reduce((n, s) => n + BigInt(s.amount_sats), 0n);
+    const fee = inSum - paid - change;
+    if (fee < 0n || fee > MAX_FEE) throw new Error('комиссия отрицательная или больше 0.01 BQN');
+    if (typed.amountSats !== 'all' && paid !== BigInt(typed.amountSats)) throw new Error('сумма отличается от введённой');
+    if (typed.amountSats === 'all' && change !== 0n) throw new Error('сумма отличается от введённой');
+    if (tx.locktime >= 500000000 || (tipHeight !== undefined && tx.locktime > tipHeight + 1)) throw new Error('перевод заблокирован по времени');
+    const hashes = await sighashes(tx, p.spent);
+    if (!Array.isArray(p.sighashes) || p.sighashes.length !== hashes.length || p.sighashes.some((h, i) => h !== hashes[i])) throw new Error('узел просит подписать не этот перевод');
+    return { to: typed.to.trim(), amount: paid, fee, change, sighashes: hashes };
+  }
+  // "1.5" -> 150000000n; null if not a valid amount
+  function parseAmount(s) {
+    const m = /^(\d{1,8})(?:\.(\d{1,8}))?$/.exec(s);
+    if (!m) return null;
+    const v = BigInt(m[1]) * 100000000n + BigInt((m[2] || '').padEnd(8, '0'));
+    return v > 0n ? v : null;
+  }
+  const fmt = (sats) => { const s = sats.toString().padStart(9, '0'); return s.slice(0, -8) + '.' + s.slice(-8); };
+  return { check, parseAmount, fmt, addressScript, ownAddress, ownScript, parseTx, sighashes };
+})();
+// ---- END tx-verify ----
 
 // Bitcoin Qnics web wallet. The key lives only in this browser (localStorage,
 // encrypted with the wallet password);
@@ -240,6 +413,8 @@
   async function openWallet() {
     pubkey = deriveKey(getSeed());
     const a = await api('address', { pubkey });
+    // the address is computed here too: a node that names another address is refused
+    if (a.address !== await BTQVerify.ownAddress(pubkey, info.hrp)) throw new Error(L('Узел назвал чужой адрес. Кошелёк остановлен.'));
     address = a.address;
     $('address').textContent = address;
     screen('wallet');
@@ -380,10 +555,20 @@
     let amount = $('amount').value.trim().replace(',', '.');
     if (amount === L('всё')) amount = 'all';
     if (!to || !amount) { msg('sendMsg', L('Укажите адрес и сумму'), 'bad'); return; }
+    const amountSats = amount === 'all' ? 'all' : BTQVerify.parseAmount(amount);
+    if (amountSats === null) { msg('sendMsg', L('Неверная сумма'), 'bad'); return; }
+    if (!await BTQVerify.addressScript(to, info.hrp)) { msg('sendMsg', L('Неверный адрес получателя или адрес другой сети'), 'bad'); return; }
     $('prepare').disabled = true;
     try {
-      pending = await api('prepare', { from: address, to, amount });
-      $('summary').textContent = L('Получатель: ') + pending.to + L('\nСумма: ') + pending.amount + L(' BQN\nКомиссия: ') + pending.fee + ' BQN';
+      const p = await api('prepare', { from: address, to, amount });
+      // checked here like a hardware wallet: what is shown and signed comes from
+      // the transaction itself, never from the node's own description of it
+      let c;
+      try { c = await BTQVerify.check(p, { to, amountSats }, pubkey, info.hrp, Number($('height').textContent) || undefined); }
+      catch (e) { throw new Error(L('Перевод не прошёл проверку кошелька, подпись отменена: ') + L(e.message)); }
+      pending = { tx: p.tx, sighashes: c.sighashes };
+      $('summary').textContent = L('Получатель: ') + c.to + L('\nСумма: ') + BTQVerify.fmt(c.amount) + L(' BQN\nКомиссия: ') + BTQVerify.fmt(c.fee) + ' BQN'
+        + (c.change > 0n ? L('\nСдача на ваш адрес: ') + BTQVerify.fmt(c.change) + ' BQN' : '') + L('\n✓ Проверено кошельком');
       show('confirm', true);
     } catch (e) { msg('sendMsg', e.message, 'bad'); }
     $('prepare').disabled = false;

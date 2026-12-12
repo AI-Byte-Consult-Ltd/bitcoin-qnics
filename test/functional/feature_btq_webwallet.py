@@ -10,6 +10,8 @@ node's own quantum signer stands in for it, through the same API calls.
 import http.client
 import json
 import os
+import shutil
+import subprocess
 import urllib.parse
 
 from test_framework.test_framework import BitcoinTestFramework
@@ -80,6 +82,8 @@ class BTQWebWalletTest(BitcoinTestFramework):
         prep = self.api("prepare", {"from": key["address"], "to": dest["address"], "amount": "60"})
         assert_equal(prep["amount_sats"], 60 * 100_000_000)
         assert_equal(len(prep["sighashes"]), 2)
+        assert_equal(len(prep["spent"]), 2)
+        self.check_in_wallet(prep, key, dest["address"], "60")
         bad = self.api("send", {"tx": prep["tx"], "signatures": ["11" * 2420] * 2, "pubkey": key["pubkey"]}, status=400)
         assert "Rejected" in bad["error"]
 
@@ -102,6 +106,23 @@ class BTQWebWalletTest(BitcoinTestFramework):
         prep = self.api("prepare", {"from": dest["address"], "to": key["address"], "amount": "all"})
         assert_equal(prep["change_sats"], 0)
         assert_equal(prep["amount_sats"] + prep["fee_sats"], 60 * 100_000_000)
+        self.check_in_wallet(prep, dest, key["address"], "all")
+
+    def check_in_wallet(self, prep, key, to, amount):
+        """The browser wallet's own check (contrib/btq-wallet/test-verify.mjs, Node.js)
+        must accept the node's transaction with the same signature hashes and refuse
+        tampered variants."""
+        node_js = shutil.which("node")
+        if not node_js:
+            self.log.info("  (Node.js not found: wallet-side check skipped)")
+            return
+        case = os.path.join(self.options.tmpdir, "verify-case.json")
+        with open(case, "w") as f:
+            json.dump({"prepare": prep, "pubkey": key["pubkey"], "hrp": "bcrt", "address": key["address"], "to": to, "amount": amount}, f)
+        script = os.path.join(self.config["environment"]["SRCDIR"], "contrib", "btq-wallet", "test-verify.mjs")
+        out = subprocess.run([node_js, script, case], capture_output=True, text=True)
+        assert out.returncode == 0, out.stderr + out.stdout
+        self.log.info("  " + out.stdout.strip())
 
 
 if __name__ == '__main__':
