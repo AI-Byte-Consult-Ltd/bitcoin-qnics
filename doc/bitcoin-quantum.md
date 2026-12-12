@@ -132,8 +132,20 @@ Not built yet:
       confuse the two. Changing it needs the Bitcoin test vectors regenerated.
 - [x] **Web wallet (prototype)** for phones and desktop, keys in the browser,
       node bridge `-btqwallet`: see [bitcoin-quantum-wallet.md](bitcoin-quantum-wallet.md).
-- [ ] Built-in (bitcoind) wallet support for quantum keys (descriptors, balance, sending from
-      the wallet), PSBT fields for quantum inputs.
+- [x] **Quantum keys in the node wallet and PSBT.** Descriptor `qr(SEED)` (32-byte
+      hex seed, private) or `qr(PUBKEY)` (1312-byte ML-DSA-44 key, watch-only)
+      for one witness v2 output. No secp256k1 key is ever derived from the seed.
+      `importdescriptors` takes it; `getnewquantumaddress ( "label" )` makes a
+      new one inside the wallet. The wallet stores the seed in its own records
+      (`walletdescriptorqseed`, encrypted as `walletdescriptorcqseed` with the
+      wallet's master key once a passphrase is set), shows the balance and
+      spends with `sendtoaddress`, `send`, `sendall`, `walletprocesspsbt`.
+      PSBT: quantum inputs use SIGHASH_DEFAULT, need the UTXO of every input
+      (`utxoupdatepsbt`, as for Taproot), and are always written as the final
+      witness `[signature, public key]` (there is no partial-signature field:
+      one key, one signature). Several wallets can each sign their own quantum
+      inputs of one transaction. Tests: `wallet_btq_quantum.py`,
+      `btq_quantum_tests` (qr_descriptor, sign_with_provider).
 - [ ] Migration policy for coins still in ECDSA/Schnorr outputs (today they
       remain spendable with their old keys; users move them with a normal
       transaction to a quantum address).

@@ -18,7 +18,9 @@
 #include <vector>
 
 struct CMutableTransaction;
+struct PrecomputedTransactionData;
 class CTxOut;
+class uint256;
 
 namespace quantum {
 
@@ -42,6 +44,19 @@ CScript OutputScript(std::span<const uint8_t, mldsa44::PUBLIC_KEY_SIZE> pk);
  */
 [[nodiscard]] bool SignInput(CMutableTransaction& tx, unsigned int in, const std::vector<CTxOut>& spent_outputs,
                              std::span<const uint8_t, mldsa44::SEED_SIZE> seed, uint8_t hashtype, std::string& error);
+
+/** SHA256(pk): the 32-byte witness v2 program of this public key. */
+uint256 Program(std::span<const uint8_t> pk);
+
+/**
+ * Make the ML-DSA-44 signature for input `in` of `tx`, which spends the witness v2
+ * output of `program`, with the key derived from `seed`. `txdata` must be
+ * initialised with the outputs spent by every input. `hashtype` as for SignInput.
+ * On success `sig` holds the witness signature element and `pk` the public key.
+ */
+[[nodiscard]] bool CreateSignature(const CMutableTransaction& tx, unsigned int in, const PrecomputedTransactionData& txdata,
+                                   const uint256& program, std::span<const uint8_t, mldsa44::SEED_SIZE> seed, uint8_t hashtype,
+                                   std::vector<unsigned char>& sig, std::vector<unsigned char>& pk, std::string& error);
 
 } // namespace quantum
 

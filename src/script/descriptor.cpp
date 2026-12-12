@@ -8,6 +8,7 @@
 #include <attributes.h>
 #include <consensus/consensus.h>
 #include <crypto/hex_base.h>
+#include <crypto/mldsa44.h>
 #include <crypto/sha256.h>
 #include <hash.h>
 #include <key.h>
@@ -19,10 +20,12 @@
 #include <script/keyorigin.h>
 #include <script/miniscript.h>
 #include <script/parsing.h>
+#include <script/quantum.h>
 #include <script/script.h>
 #include <script/signingprovider.h>
 #include <script/solver.h>
 #include <serialize.h>
+#include <support/cleanse.h>
 #include <tinyformat.h>
 #include <uint256.h>
 #include <util/bip32.h>
@@ -911,6 +914,9 @@ protected:
      */
     virtual std::vector<CScript> MakeScripts(const std::vector<CPubKey>& pubkeys, std::span<const CScript> scripts, FlatSigningProvider& out) const = 0;
 
+    /** Bitcoin Quantum: private data that is not a secp256k1 key (ML-DSA-44 seeds). */
+    virtual void ExpandPrivateExtra(const SigningProvider& provider, FlatSigningProvider& out) const {}
+
 public:
     DescriptorImpl(std::vector<std::unique_ptr<PubkeyProvider>> pubkeys, const std::string& name) : m_pubkey_args(std::move(pubkeys)), m_name(name), m_subdescriptor_args() {}
     DescriptorImpl(std::vector<std::unique_ptr<PubkeyProvider>> pubkeys, std::unique_ptr<DescriptorImpl> script, const std::string& name) : m_pubkey_args(std::move(pubkeys)), m_name(name), m_subdescriptor_args(Vector(std::move(script))) {}
@@ -1096,6 +1102,7 @@ public:
         for (const auto& arg : m_subdescriptor_args) {
             arg->ExpandPrivate(pos, provider, out);
         }
+        ExpandPrivateExtra(provider, out);
     }
 
     std::optional<OutputType> GetOutputType() const override { return std::nullopt; }
@@ -1847,6 +1854,66 @@ public:
     std::unique_ptr<DescriptorImpl> Clone() const override
     {
         return std::make_unique<RawTRDescriptor>(m_pubkey_args.at(0)->Clone());
+    }
+};
+
+/** Bitcoin Quantum: a parsed qr(SEED) or qr(PUBKEY) descriptor.
+ *
+ * A witness v2 output locked to one ML-DSA-44 (FIPS 204) key: OP_2 SHA256(pubkey).
+ * The public form holds the 1312-byte public key; the private form holds the
+ * 32-byte seed the key pair is derived from. No secp256k1 key is involved, so
+ * nothing in this descriptor can be broken with Shor's algorithm.
+ */
+class QuantumDescriptor final : public DescriptorImpl
+{
+    const std::vector<unsigned char> m_pubkey;
+    const uint256 m_program;
+protected:
+    std::string ToStringExtra() const override { return HexStr(m_pubkey); }
+    std::vector<CScript> MakeScripts(const std::vector<CPubKey>&, std::span<const CScript>, FlatSigningProvider& out) const override
+    {
+        out.quantum_pubkeys.emplace(m_program, m_pubkey);
+        return Vector(quantum::OutputScript(std::span<const uint8_t, mldsa44::PUBLIC_KEY_SIZE>{m_pubkey.data(), mldsa44::PUBLIC_KEY_SIZE}));
+    }
+    void ExpandPrivateExtra(const SigningProvider& provider, FlatSigningProvider& out) const override
+    {
+        QuantumSeed seed;
+        if (provider.GetQuantumSeed(m_program, seed)) out.quantum_seeds.emplace(m_program, std::move(seed));
+    }
+public:
+    explicit QuantumDescriptor(std::vector<unsigned char> pubkey) : DescriptorImpl({}, "qr"), m_pubkey(std::move(pubkey)), m_program(quantum::Program(m_pubkey))
+    {
+        assert(m_pubkey.size() == mldsa44::PUBLIC_KEY_SIZE);
+    }
+    bool IsSolvable() const final { return true; }
+    bool HavePrivateKeys(const SigningProvider& arg) const override
+    {
+        QuantumSeed seed;
+        return arg.GetQuantumSeed(m_program, seed);
+    }
+    bool ToPrivateString(const SigningProvider& arg, std::string& out) const override
+    {
+        QuantumSeed seed;
+        if (!arg.GetQuantumSeed(m_program, seed)) {
+            out = ToString(/*compat_format=*/false);
+            return false;
+        }
+        out = AddChecksum("qr(" + HexStr(seed) + ")");
+        return true;
+    }
+    std::optional<OutputType> GetOutputType() const override { return std::nullopt; }
+    bool IsSingleType() const final { return true; }
+    std::optional<int64_t> ScriptSize() const override { return 1 + 1 + WITNESS_V2_QUANTUM_SIZE; }
+    std::optional<int64_t> MaxSatisfactionWeight(bool) const override
+    {
+        // Witness [signature with hash type byte, public key], each with its length prefix.
+        return GetSizeOfCompactSize(mldsa44::SIGNATURE_SIZE + 1) + mldsa44::SIGNATURE_SIZE + 1 +
+               GetSizeOfCompactSize(mldsa44::PUBLIC_KEY_SIZE) + mldsa44::PUBLIC_KEY_SIZE;
+    }
+    std::optional<int64_t> MaxSatisfactionElems() const override { return 2; }
+    std::unique_ptr<DescriptorImpl> Clone() const override
+    {
+        return std::make_unique<QuantumDescriptor>(m_pubkey);
     }
 };
 
@@ -2725,6 +2792,44 @@ std::vector<std::unique_ptr<DescriptorImpl>> ParseScript(uint32_t& key_exp_index
         error = "Can only have unused at top level";
         return {};
     }
+    if (ctx == ParseScriptContext::TOP && Func("qr", expr)) {
+        // Bitcoin Quantum: qr(SEED) with the 32-byte hex seed (private), or qr(PUBKEY)
+        // with the 1312-byte hex ML-DSA-44 public key (watch-only).
+        std::string str(expr.begin(), expr.end());
+        if (!IsHex(str)) {
+            error = "qr(): key is not hex";
+            return {};
+        }
+        if (str.size() == 2 * mldsa44::SEED_SIZE) {
+            QuantumSeed seed(mldsa44::SEED_SIZE);
+            auto bytes{ParseHex(str)};
+            std::copy(bytes.begin(), bytes.end(), seed.begin());
+            memory_cleanse(bytes.data(), bytes.size());
+            quantum::KeyPair keys;
+            if (!quantum::DeriveKeyPair(std::span<const uint8_t, mldsa44::SEED_SIZE>{seed.data(), mldsa44::SEED_SIZE}, keys)) {
+                error = "qr(): key derivation failed";
+                return {};
+            }
+            memory_cleanse(keys.sk.data(), keys.sk.size());
+            std::vector<unsigned char> pk(keys.pk.begin(), keys.pk.end());
+            const uint256 program{quantum::Program(pk)};
+            out.quantum_seeds[program] = std::move(seed);
+            out.quantum_pubkeys[program] = pk;
+            ret.emplace_back(std::make_unique<QuantumDescriptor>(std::move(pk)));
+            return ret;
+        }
+        if (str.size() == 2 * mldsa44::PUBLIC_KEY_SIZE) {
+            auto pk{ParseHex(str)};
+            out.quantum_pubkeys[quantum::Program(pk)] = pk;
+            ret.emplace_back(std::make_unique<QuantumDescriptor>(std::move(pk)));
+            return ret;
+        }
+        error = strprintf("qr(): key must be a %d-byte seed or a %d-byte ML-DSA-44 public key (hex)", mldsa44::SEED_SIZE, mldsa44::PUBLIC_KEY_SIZE);
+        return {};
+    } else if (Func("qr", expr)) {
+        error = "Can only have qr() at top level";
+        return {};
+    }
     if (ctx == ParseScriptContext::TOP && Func("raw", expr)) {
         std::string str(expr.begin(), expr.end());
         if (!IsHex(str)) {
@@ -2970,6 +3075,16 @@ std::unique_ptr<DescriptorImpl> InferScript(const CScript& script, ParseScriptCo
     // The following descriptors are all top-level only descriptors.
     // So if we are not at the top level, return early.
     if (ctx != ParseScriptContext::TOP) return nullptr;
+
+    // Bitcoin Quantum: a witness v2 output whose ML-DSA-44 public key is known.
+    if (txntype == TxoutType::WITNESS_UNKNOWN && data.size() == 2 && data[0].size() == 1 && data[0][0] == 2 &&
+        data[1].size() == WITNESS_V2_QUANTUM_SIZE) {
+        std::vector<unsigned char> pk;
+        const uint256 program{std::span<const unsigned char>{data[1]}};
+        if (provider.GetQuantumPubKey(program, pk) && pk.size() == mldsa44::PUBLIC_KEY_SIZE && quantum::Program(pk) == program) {
+            return std::make_unique<QuantumDescriptor>(std::move(pk));
+        }
+    }
 
     CTxDestination dest;
     if (ExtractDestination(script, dest)) {

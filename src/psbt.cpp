@@ -687,7 +687,12 @@ util::Expected<void, PSBTError> SignPSBTInput(const SigningProvider& provider, P
     // If only the parameter is provided, use it and add it to the PSBT if it is other than SIGHASH_DEFAULT
     // for all input types, and not SIGHASH_ALL for non-taproot input types.
     // If neither are provided, use SIGHASH_DEFAULT if it is taproot, and SIGHASH_ALL for everything else.
-    int sighash{options.sighash_type.value_or(utxo.scriptPubKey.IsPayToTaproot() ? SIGHASH_DEFAULT : SIGHASH_ALL)};
+    // Bitcoin Quantum: witness v2 (ML-DSA-44) spends use BIP341-style hash types, like Taproot.
+    int witversion{-1};
+    std::vector<unsigned char> witprogram;
+    const bool quantum_spend{utxo.scriptPubKey.IsWitnessProgram(witversion, witprogram) && witversion == 2 && witprogram.size() == WITNESS_V2_QUANTUM_SIZE};
+    const bool bip341_sighash{utxo.scriptPubKey.IsPayToTaproot() || quantum_spend};
+    int sighash{options.sighash_type.value_or(bip341_sighash ? SIGHASH_DEFAULT : SIGHASH_ALL)};
 
     // For user safety, the desired sighash must be provided if the PSBT wants something other than the default set in the previous line.
     if (input.sighash_type && input.sighash_type != sighash) {
@@ -696,7 +701,7 @@ util::Expected<void, PSBTError> SignPSBTInput(const SigningProvider& provider, P
     // Set the PSBT sighash field when sighash is not DEFAULT or ALL
     // DEFAULT is allowed for non-taproot inputs since DEFAULT may be passed for them (e.g. the psbt being signed also has taproot inputs)
     // Note that signing already aliases DEFAULT to ALL for non-taproot inputs.
-    if (utxo.scriptPubKey.IsPayToTaproot() ? sighash != SIGHASH_DEFAULT :
+    if (bip341_sighash ? sighash != SIGHASH_DEFAULT :
                                             (sighash != SIGHASH_DEFAULT && sighash != SIGHASH_ALL)) {
         input.sighash_type = sighash;
     }
@@ -746,7 +751,9 @@ util::Expected<void, PSBTError> SignPSBTInput(const SigningProvider& provider, P
     if (require_witness_sig && !sigdata.witness) return util::Unexpected{PSBTError::INCOMPLETE};
 
     // If we are not finalizing, set sigdata.complete to false to not set the scriptWitness
-    if (!options.finalize && sigdata.complete) sigdata.complete = false;
+    // Bitcoin Quantum: a witness v2 input has one key, and PSBT has no field for a partial ML-DSA-44
+    // signature, so its signature is always written as the final witness.
+    if (!options.finalize && sigdata.complete && !quantum_spend) sigdata.complete = false;
 
     input.FromSignatureData(sigdata);
 
