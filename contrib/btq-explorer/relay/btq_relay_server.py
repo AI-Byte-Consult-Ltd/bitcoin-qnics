@@ -7,11 +7,14 @@ stdlib. Listens on 127.0.0.1 only; put it behind the HTTPS reverse proxy.
 
   GET  /relay/height        -> {"height": n, "hash": "..."}   (token required)
   POST /relay/block         body = raw block hex -> submitblock result
+  POST /relay/tx            body = raw transaction hex -> sendrawtransaction
+                            (so the server's mempool shows the miner's
+                            unconfirmed transactions)
 
 Every request needs "Authorization: Bearer <token>". The server holds either
 the token itself (--token-file, keep it out of git) or only its SHA-256
-(--token-sha256, not secret), so the token never has to be typed on the server. Only getblockcount, getblockhash and
-submitblock are called on the node.
+(--token-sha256, not secret), so the token never has to be typed on the server. Only getblockcount, getblockhash,
+submitblock and sendrawtransaction are called on the node.
 """
 import argparse
 import base64
@@ -23,6 +26,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 MAX_BODY = 9_000_000   # hex of a 4 MB block plus slack
+MAX_TX_BODY = 2_000_000  # hex of a 1 MB transaction
 
 
 def rpc(args, method, *params):
@@ -76,7 +80,7 @@ def make_handler(args, token_hash):
         def do_POST(self):
             if not self.authorized():
                 return self.reply(401, {"error": "unauthorized"})
-            if self.path != "/relay/block":
+            if self.path not in ("/relay/block", "/relay/tx"):
                 return self.reply(404, {"error": "not found"})
             n = int(self.headers.get("Content-Length") or 0)
             if n <= 0 or n > MAX_BODY:
@@ -84,6 +88,14 @@ def make_handler(args, token_hash):
             hexblock = self.rfile.read(n).decode("ascii", "replace").strip()
             if any(c not in "0123456789abcdefABCDEF" for c in hexblock):
                 return self.reply(400, {"error": "not hex"})
+            if self.path == "/relay/tx":
+                if n > MAX_TX_BODY:
+                    return self.reply(413, {"error": "bad size"})
+                try:
+                    return self.reply(200, {"txid": rpc(args, "sendrawtransaction", hexblock)})
+                except Exception as e:
+                    # already known / already mined / conflicts: not the pusher's problem
+                    return self.reply(200, {"error": str(e)})
             try:
                 res = rpc(args, "submitblock", hexblock)
             except Exception as e:

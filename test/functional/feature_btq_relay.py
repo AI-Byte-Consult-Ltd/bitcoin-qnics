@@ -3,7 +3,8 @@
 # Distributed under the MIT software license, see the accompanying
 # file COPYING or http://www.opensource.org/licenses/mit-license.php.
 """BTQ block relay (contrib/btq-explorer/relay): blocks of a node that accepts
-no connections reach a second node over the token-protected HTTP relay."""
+no connections reach a second node over the token-protected HTTP relay, and
+so do its unconfirmed transactions."""
 import hashlib
 import os
 import subprocess
@@ -14,6 +15,7 @@ import urllib.request
 
 from test_framework.test_framework import BitcoinTestFramework
 from test_framework.util import assert_equal, p2p_port
+from test_framework.wallet import MiniWallet
 
 
 class BTQRelayTest(BitcoinTestFramework):
@@ -28,7 +30,9 @@ class BTQRelayTest(BitcoinTestFramework):
     def run_test(self):
         miner, server = self.nodes
         addr = miner.createquantumkey()["address"]
-        self.generatetoaddress(miner, 12, addr, sync_fun=self.no_op)
+        wallet = MiniWallet(miner)
+        self.generate(wallet, 2, sync_fun=self.no_op)
+        self.generatetoaddress(miner, 110, addr, sync_fun=self.no_op)
         assert_equal(server.getblockcount(), 0)
 
         relay = os.path.join(self.config["environment"]["SRCDIR"], "contrib", "btq-explorer", "relay")
@@ -61,7 +65,14 @@ class BTQRelayTest(BitcoinTestFramework):
             self.log.info("New blocks follow")
             self.generatetoaddress(miner, 3, addr, sync_fun=self.no_op)
             self.wait_until(lambda: server.getbestblockhash() == miner.getbestblockhash(), timeout=60)
-            assert_equal(server.getblockcount(), 15)
+            assert_equal(server.getblockcount(), 115)
+
+            self.log.info("Unconfirmed transactions reach the server's mempool")
+            txid = wallet.send_self_transfer(from_node=miner)["txid"]
+            self.wait_until(lambda: txid in server.getrawmempool(), timeout=60)
+            self.generatetoaddress(miner, 1, addr, sync_fun=self.no_op)
+            self.wait_until(lambda: server.getbestblockhash() == miner.getbestblockhash(), timeout=60)
+            assert_equal(server.getrawmempool(), [])
         finally:
             for p in (push, srv):
                 if p:
