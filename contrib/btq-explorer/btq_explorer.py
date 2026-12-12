@@ -72,7 +72,7 @@ FULL_NAME = "Bitcoin Qnics (BQN) · Quantum-Proof Bitcoin"
 FOOTER = "NICS AI ECOSYSTEM powered by AI Byte Consult Ltd · independent fork, not affiliated with Bitcoin Core"
 READ_ONLY_METHODS = {
     "getblockchaininfo", "getblockcount", "getblockhash", "getblock",
-    "getmininginfo", "getnetworkinfo", "scantxoutset", "getrawmempool",
+    "getmininginfo", "getnetworkhashps", "getnetworkinfo", "scantxoutset", "getrawmempool",
     "getrawtransaction", "getmempoolinfo",
 }
 SCAN_MAX_AGE = 6 * 3600       # re-scan an address after this many seconds
@@ -561,8 +561,11 @@ class App:
         if rows:
             diff = show_difficulty(rows[0]["height"], rows[0]["bits"], rows[0]["difficulty"])
         try:
-            # Average over the last 30 blocks (RandomX hashes from the switch on).
-            hashps = float(self.rpc.call("getnetworkhashps", [30]))
+            # Average over the last blocks, RandomX blocks only: SHA-256 work
+            # before the switch is not comparable.
+            window = min(30, (tip or 0) - RANDOMX_HEIGHT)
+            if window > 0:
+                hashps = float(self.rpc.call("getnetworkhashps", window))
         except Exception:
             hashps = None
         q = self.quantum_stats(con)
