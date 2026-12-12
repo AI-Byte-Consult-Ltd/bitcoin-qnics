@@ -33,6 +33,39 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, urlparse
 
 FORK_HEIGHT = 979500          # first Bitcoin Qnics block (--fork-height for test chains)
+RANDOMX_HEIGHT = 979650       # first RandomX block (--randomx-height for test chains)
+# RandomX blocks: difficulty is shown against our own minimum target
+# (consensus.powLimitRandomX), as Bitcoin shows it against its own: 1 = the
+# easiest the network allows, at the switch. The node's "difficulty" field
+# uses Bitcoin's SHA-256 scale, which gives tiny numbers for RandomX.
+POW_LIMIT_RANDOMX = int("000fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", 16)
+
+
+def bits_target(bits):
+    n = int(bits, 16)
+    exp, mant = n >> 24, n & 0x007fffff
+    return mant >> (8 * (3 - exp)) if exp <= 3 else mant << (8 * (exp - 3))
+
+
+def show_difficulty(height, bits, node_difficulty):
+    """Difficulty as shown on the site: RandomX scale from RANDOMX_HEIGHT."""
+    try:
+        if height is not None and bits and int(height) >= RANDOMX_HEIGHT:
+            target = bits_target(bits)
+            if target > 0:
+                return POW_LIMIT_RANDOMX / target
+    except (ValueError, TypeError):
+        pass
+    return node_difficulty
+
+
+def fmt_hashrate(hps):
+    if hps is None:
+        return "-"
+    for unit, scale in (("TH/s", 1e12), ("GH/s", 1e9), ("MH/s", 1e6), ("kH/s", 1e3)):
+        if hps >= scale:
+            return f"{hps / scale:.2f} {unit}"
+    return f"{hps:.0f} H/s"
 HRP = "bc"                    # bech32 prefix (--hrp for test chains)
 NAME = "BQN Explorer"
 FULL_NAME = "Bitcoin Qnics (BQN) · Quantum-Proof Bitcoin"
@@ -523,18 +556,23 @@ class App:
         first = con.execute("SELECT * FROM blocks WHERE height=?", (FORK_HEIGHT,)).fetchone()
         nblocks = con.execute("SELECT COUNT(*) FROM blocks").fetchone()[0]
         ntx = con.execute("SELECT COUNT(*) FROM txs").fetchone()[0]
+        diff = None
+        hashps = None
+        if rows:
+            diff = show_difficulty(rows[0]["height"], rows[0]["bits"], rows[0]["difficulty"])
         try:
-            mi = self.rpc.call("getmininginfo")
-            diff = mi.get("difficulty")
+            # Average over the last 30 blocks (RandomX hashes from the switch on).
+            hashps = float(self.rpc.call("getnetworkhashps", [30]))
         except Exception:
-            diff = None
+            hashps = None
         q = self.quantum_stats(con)
         mp = self.mempool()
         stats = f"""<div class="card"><div class="grid">
 <div class="stat">Height<b>{esc(tip if tip is not None else '-')}</b></div>
 <div class="stat">BQN blocks<b>{nblocks}</b></div>
 <div class="stat">BQN transactions<b>{ntx}</b></div>
-<div class="stat">Difficulty<b>{esc(f'{diff:g}' if diff is not None else '-')}</b></div>
+<div class="stat">Difficulty<b>{esc(f'{diff:.4g}' if diff is not None else '-')}</b></div>
+<div class="stat">Network hashrate<b>{esc(fmt_hashrate(hashps))}</b></div>
 <div class="stat">Unconfirmed<b><a href="/mempool">{len(mp) if mp is not None else '-'}</a></b></div>
 </div>
 <div class="grid" style="margin-top:12px">
@@ -586,7 +624,7 @@ Bitcoin balance at that block exists 1:1 on BQN. The first BQN block is {FORK_HE
 <tr><td>Transactions</td><td>{r['ntx']}</td></tr>
 <tr><td>Coinbase output</td><td>{fmt(r['reward'])}</td></tr>
 <tr><td>Size / weight</td><td>{esc(r['size'])} B / {esc(r['weight'])} WU</td></tr>
-<tr><td>Difficulty (bits)</td><td>{esc(r['difficulty'])} ({esc(r['bits'])})</td></tr>
+<tr><td>Difficulty (bits)</td><td>{esc(f"{show_difficulty(r['height'], r['bits'], r['difficulty']):.6g}" if r['difficulty'] is not None else '-')} ({esc(r['bits'])}){' <span class="tag">RandomX</span>' if r['height'] >= RANDOMX_HEIGHT else ''}</td></tr>
 </table><p>{' · '.join(nav)}</p></div>
 <div class="card"><h2>Transactions</h2><table><tr><th>Transaction</th><th class="num">Outputs</th><th class="num">Fee</th></tr>{''.join(trs)}</table></div>"""
         return self.page(f"Block {r['height']}", body)
@@ -821,7 +859,7 @@ def make_handler(app, log):
 
 
 def main():
-    global FORK_HEIGHT, HRP
+    global FORK_HEIGHT, RANDOMX_HEIGHT, HRP
     here = os.path.dirname(os.path.abspath(__file__))
     ap = argparse.ArgumentParser(description=FULL_NAME)
     ap.add_argument("--datadir", required=True, help="bitcoind data directory (for the .cookie file)")
@@ -832,11 +870,12 @@ def main():
     ap.add_argument("--port", type=int, default=8480)
     ap.add_argument("--db", default=os.path.join(here, "data", "btq-explorer.sqlite"))
     ap.add_argument("--fork-height", type=int, default=FORK_HEIGHT, help="first BQN block (test chains only)")
+    ap.add_argument("--randomx-height", type=int, default=RANDOMX_HEIGHT, help="first RandomX block (test chains only)")
     ap.add_argument("--hrp", default=HRP, help="bech32 address prefix (test chains only)")
     ap.add_argument("--addr-index", default=os.path.join(here, "data", "addrindex.sqlite"),
                     help="full address index from btq_utxo_index.py (used if the file exists)")
     args = ap.parse_args()
-    FORK_HEIGHT, HRP = args.fork_height, args.hrp
+    FORK_HEIGHT, RANDOMX_HEIGHT, HRP = args.fork_height, args.randomx_height, args.hrp
 
     os.makedirs(os.path.dirname(args.db), exist_ok=True)
     logpath = os.path.join(os.path.dirname(args.db), "explorer.log")
