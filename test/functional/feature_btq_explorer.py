@@ -49,7 +49,7 @@ class BTQExplorerTest(BitcoinTestFramework):
         node = self.nodes[0]
         key = node.createquantumkey()
         qaddr = key["address"]
-        assert qaddr.startswith("bcrt1z")
+        assert qaddr.startswith("bqnrt1z")
         legacy = "bcrt1qjqmxmkpmxt80xz4y3746zgt0q3u3ferr34acd5"   # P2WPKH, no key needed to mine to it
         self.generatetoaddress(node, 5, qaddr)
         self.generatetoaddress(node, 3, legacy)
@@ -94,7 +94,7 @@ class BTQExplorerTest(BitcoinTestFramework):
 
             self.log.info("Search and invalid input")
             assert_equal(self.get("/search?q=2")[0], 200)  # redirect followed to /block/2
-            code, page = self.get("/address/bcrt1zinvalid")
+            code, page = self.get("/address/bqnrt1zinvalid")
             assert "Invalid address" in page
             assert_equal(self.get("/nothing")[0], 404)
             bad = qaddr[:-1] + ("q" if qaddr[-1] != "q" else "p")

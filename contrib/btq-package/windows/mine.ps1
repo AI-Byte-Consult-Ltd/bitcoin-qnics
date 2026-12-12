@@ -1,4 +1,4 @@
-# Bitcoin Qnics: CPU mining on several threads to your quantum (bc1z...) address.
+# Bitcoin Qnics: CPU mining on several threads to your quantum (bqn1z...) address.
 param([string]$Data, [int]$Threads = 0)
 # Default: all CPU cores but one, so the computer stays usable (RandomX is CPU-heavy).
 if ($Threads -le 0) { $Threads = [Math]::Max(1, [Environment]::ProcessorCount - 1) }

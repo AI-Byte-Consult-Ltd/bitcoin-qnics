@@ -120,6 +120,8 @@ public:
     const std::vector<std::string>& DNSSeeds() const { return vSeeds; }
     const std::vector<unsigned char>& Base58Prefix(Base58Type type) const { return base58Prefixes[type]; }
     const std::string& Bech32HRP() const { return bech32_hrp; }
+    /** Bitcoin Qnics: prefix of quantum (witness v2, 32-byte program) addresses. */
+    const std::string& Bech32QuantumHRP() const { return bech32_hrp_quantum; }
     const std::string& SilentPaymentsHRP() const { return silent_payments_hrp; }
     const std::vector<uint8_t>& FixedSeeds() const { return vFixedSeeds; }
     const HeadersSyncParams& HeadersSync() const { return m_headers_sync_params; }
@@ -213,6 +215,7 @@ protected:
     std::vector<std::string> vSeeds;
     std::vector<unsigned char> base58Prefixes[MAX_BASE58_TYPES];
     std::string bech32_hrp;
+    std::string bech32_hrp_quantum;
     std::string silent_payments_hrp;
     ChainType m_chain_type;
     CBlock genesis;

@@ -46,7 +46,7 @@
   }
   async function quantumAddress(hrp, pk) {
     const prog = new Uint8Array(await crypto.subtle.digest('SHA-256', pk));
-    return segwitAddress(hrp, 2, prog);
+    return segwitAddress({ bc: 'bqn', tq: 'tqn', bcrt: 'bqnrt' }[hrp] || hrp, 2, prog);  // own prefix for quantum addresses
   }
 
   // --- 24 words: the 32-byte key written with the BIP39 word list ----------

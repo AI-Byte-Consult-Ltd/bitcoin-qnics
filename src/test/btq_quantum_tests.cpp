@@ -7,6 +7,7 @@
 #include <chainparams.h>
 #include <consensus/params.h>
 #include <crypto/mldsa44.h>
+#include <key_io.h>
 #include <primitives/transaction.h>
 #include <script/descriptor.h>
 #include <script/interpreter.h>
@@ -314,6 +315,29 @@ BOOST_AUTO_TEST_CASE(sign_with_provider)
     other.Init(ctx, {CTxOut{51 * COIN, spk}}, /*force=*/true);
     BOOST_CHECK(!VerifyScript(ctx.vin[0].scriptSig, spk, &ctx.vin[0].scriptWitness, QUANTUM,
                               TransactionSignatureChecker(&ctx, 0, 51 * COIN, other, MissingDataBehavior::FAIL), &serror));
+}
+
+BOOST_AUTO_TEST_CASE(quantum_address_prefix)
+{
+    SelectParams(ChainType::MAIN);
+    // His mining address: the same witness v2 program in the new and the older spelling.
+    const std::string old_form{"bc1zj0wlg4sjc3x73cqhre4m0zz62uxmfpcs7ga8xe9vnl57ke8vp80sy6m6h6"};
+    const std::string new_form{"bqn1zj0wlg4sjc3x73cqhre4m0zz62uxmfpcs7ga8xe9vnl57ke8vp80sx3hvte"};
+    const CTxDestination a{DecodeDestination(old_form)};
+    const CTxDestination b{DecodeDestination(new_form)};
+    BOOST_CHECK(IsValidDestination(a));
+    BOOST_CHECK(a == b);
+    BOOST_CHECK_EQUAL(EncodeDestination(a), new_form);
+    BOOST_CHECK(GetScriptForDestination(b) == GetScriptForDestination(a));
+    // The quantum prefix is only for witness v2 with a 32-byte program.
+    BOOST_CHECK(!IsValidDestination(DecodeDestination("bqn1qw508d6qejxtdg4y5r3zarvary0c5xw7khkchzy"))); // v0 program, bqn prefix
+    BOOST_CHECK(!IsValidDestination(DecodeDestination("bqn1zw508d6qejxtdg4y5r3zarvaryvvklecf"))); // v2, 16 bytes
+    BOOST_CHECK(!IsValidDestination(DecodeDestination("bqn1pqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqrtv00c"))); // v1 (Taproot)
+    // Other outputs keep Bitcoin's formats.
+    BOOST_CHECK(EncodeDestination(DecodeDestination("bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4")).starts_with("bc1q"));
+    BOOST_CHECK(EncodeDestination(DecodeDestination("bc1zw508d6qejxtdg4y5r3zarvaryvaxxpcs")).starts_with("bc1z"));
+    SelectParams(ChainType::REGTEST);
+    BOOST_CHECK(EncodeDestination(a).starts_with("bqnrt1z"));
 }
 
 BOOST_AUTO_TEST_SUITE_END()
