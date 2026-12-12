@@ -19,7 +19,7 @@ ADDR=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["address"
 echo "Rewards go to: $ADDR   threads: $THREADS"
 pids=()
 for _ in $(seq "$THREADS"); do
-  ( while true; do "${CLI[@]}" generatetoaddress 1 "$ADDR" 50000 >/dev/null; done ) & pids+=($!)
+  ( while true; do "${CLI[@]}" -rpcclienttimeout=0 generatetoaddress 1 "$ADDR" 20000000 >/dev/null; done ) & pids+=($!)
 done
 trap 'kill "${pids[@]}" 2>/dev/null; exit 0' INT TERM
 last=$height

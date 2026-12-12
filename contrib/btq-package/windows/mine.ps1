@@ -30,7 +30,7 @@ Write-Host "Mining threads: $Threads. Stop: close this window."
 $jobs = 1..$Threads | ForEach-Object {
     Start-Job -ArgumentList $cli, $Data, $key.address -ScriptBlock {
         param($cli, $data, $addr)
-        while ($true) { & $cli "-datadir=$data" generatetoaddress 1 $addr 50000 | Out-Null }
+        while ($true) { & $cli -rpcclienttimeout=0 "-datadir=$data" generatetoaddress 1 $addr 20000000 | Out-Null }
     }
 }
 try {
