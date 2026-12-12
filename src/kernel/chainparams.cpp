@@ -140,6 +140,7 @@ public:
             {979499, uint256{"000000000000000000016081a759d1945a791b6b6cf89719c00a0ac5f8ab074d"}},
             {979500, uint256{"000000009806ca6ddbe1528ba1ff93bb5425c3f0f6d06123a2755de433e17931"}},
             {979540, uint256{"000000001ac42e9d605d0248916eab1b4699b2a1d104efb0238ca266a46cac2f"}},
+            {979650, uint256{"45c26e84b436b5091c6eaa4a53cb5073840c87d2906e1232e95ea40bc8913b40"}}, // first RandomX block
         };
         // RandomX proof of work (owner's decision 2026-12-12, «mining for
         // ordinary people»): switch height 979 650, chosen by the owner

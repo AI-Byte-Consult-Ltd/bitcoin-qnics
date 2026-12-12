@@ -2,7 +2,8 @@
 # CPU mining on several threads to your quantum (bc1z...) address. Ctrl+C stops.
 set -uo pipefail
 source "$(dirname "$0")/settings.sh"
-THREADS="${1:-4}"
+# Default: all CPU cores but one (RandomX is CPU-heavy).
+THREADS="${1:-$(( $(nproc) > 1 ? $(nproc) - 1 : 1 ))}"
 height=$("${CLI[@]}" getblockcount) || { echo "The node does not answer. Start 2-start-node.sh and wait a minute."; exit 1; }
 [ "$height" -ge 979499 ] || { echo "Bitcoin history is not complete yet: block $height of 979 499. Finish step 1 first."; exit 1; }
 if [ "$("${CLI[@]}" getconnectioncount)" = "0" ]; then
