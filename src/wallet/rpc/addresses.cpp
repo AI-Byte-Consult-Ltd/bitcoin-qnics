@@ -6,6 +6,11 @@
 
 #include <core_io.h>
 #include <key_io.h>
+#include <random.h>
+#include <script/descriptor.h>
+#include <support/cleanse.h>
+#include <util/strencodings.h>
+#include <util/time.h>
 #include <rpc/util.h>
 #include <script/script.h>
 #include <script/solver.h>
@@ -65,6 +70,60 @@ RPCMethod getnewaddress()
     }
 
     return EncodeDestination(*op_dest);
+},
+    };
+}
+
+RPCMethod getnewquantumaddress()
+{
+    return RPCMethod{
+        "getnewquantumaddress",
+        "Bitcoin Qnics: create a new quantum-protected (ML-DSA-44, FIPS 204) key in this wallet\n"
+        "and return its witness v2 address (bc1z...).\n"
+        "The key is a qr() descriptor of its own: back the wallet up again after this call\n"
+        "(listdescriptors true shows its seed). The wallet spends from it like any address.\n",
+        {
+            {"label", RPCArg::Type::STR, RPCArg::Default{""}, "The label name for the address."},
+        },
+        RPCResult{
+            RPCResult::Type::STR, "address", "The new quantum address"
+        },
+        RPCExamples{
+            HelpExampleCli("getnewquantumaddress", "")
+            + HelpExampleRpc("getnewquantumaddress", "\"savings\"")
+        },
+        [](const RPCMethod& self, const JSONRPCRequest& request) -> UniValue
+{
+    std::shared_ptr<CWallet> const pwallet = GetWalletForJSONRPCRequest(request);
+    if (!pwallet) return UniValue::VNULL;
+
+    if (pwallet->IsWalletFlagSet(WALLET_FLAG_DISABLE_PRIVATE_KEYS)) {
+        throw JSONRPCError(RPC_WALLET_ERROR, "Error: Private keys are disabled for this wallet");
+    }
+    const std::string label{LabelFromValue(self.Arg<UniValue>("label"))};
+
+    LOCK(pwallet->cs_wallet);
+    EnsureWalletIsUnlocked(*pwallet);
+
+    std::vector<unsigned char> seed(32);
+    GetStrongRandBytes(seed);
+    std::string desc_str{"qr(" + HexStr(seed) + ")"};
+    memory_cleanse(seed.data(), seed.size());
+    FlatSigningProvider keys;
+    std::string error;
+    auto descs{Parse(desc_str, keys, error)};
+    memory_cleanse(desc_str.data(), desc_str.size());
+    if (descs.size() != 1) throw JSONRPCError(RPC_INTERNAL_ERROR, "Cannot create quantum key: " + error);
+
+    WalletDescriptor w_desc(std::move(descs[0]), GetTime(), /*range_start=*/0, /*range_end=*/0, /*next_index=*/0);
+    auto spk_man_res{pwallet->AddWalletDescriptor(w_desc, keys, label, /*internal=*/false)};
+    if (!spk_man_res) throw JSONRPCError(RPC_WALLET_ERROR, util::ErrorString(spk_man_res).original);
+    const auto scripts{spk_man_res->get().GetScriptPubKeys()};
+    CTxDestination dest;
+    if (scripts.size() != 1 || !ExtractDestination(*scripts.begin(), dest)) {
+        throw JSONRPCError(RPC_INTERNAL_ERROR, "Cannot encode quantum address");
+    }
+    return EncodeDestination(dest);
 },
     };
 }

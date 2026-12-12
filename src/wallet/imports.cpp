@@ -121,7 +121,7 @@ ImportResult ImportDescriptor(CWallet& wallet, const ImportDescriptorRequest& re
     }
 
     // If the wallet disabled private keys, abort if private keys exist
-    if (wallet.IsWalletFlagSet(WALLET_FLAG_DISABLE_PRIVATE_KEYS) && !keys.keys.empty()) {
+    if (wallet.IsWalletFlagSet(WALLET_FLAG_DISABLE_PRIVATE_KEYS) && (!keys.keys.empty() || !keys.quantum_seeds.empty())) {
         return ImportResult(
             WalletErrorCode::GenericError,
             "Cannot import private keys to a wallet with private keys disabled",
@@ -153,7 +153,7 @@ ImportResult ImportDescriptor(CWallet& wallet, const ImportDescriptorRequest& re
 
         // If private keys are enabled, check some things.
         if (!wallet.IsWalletFlagSet(WALLET_FLAG_DISABLE_PRIVATE_KEYS)) {
-            if (keys.keys.empty()) {
+            if (keys.keys.empty() && keys.quantum_seeds.empty()) {
                 return ImportResult(
                     WalletErrorCode::GenericError,
                     "Cannot import descriptor without private keys to a wallet with private keys enabled",

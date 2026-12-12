@@ -58,6 +58,15 @@ bool HidingSigningProvider::GetTaprootBuilder(const XOnlyPubKey& output_key, Tap
 {
     return m_provider->GetTaprootBuilder(output_key, builder);
 }
+bool HidingSigningProvider::GetQuantumPubKey(const uint256& program, std::vector<unsigned char>& pubkey) const
+{
+    return m_provider->GetQuantumPubKey(program, pubkey);
+}
+bool HidingSigningProvider::GetQuantumSeed(const uint256& program, QuantumSeed& seed) const
+{
+    if (m_hide_secret) return false;
+    return m_provider->GetQuantumSeed(program, seed);
+}
 std::vector<CPubKey> HidingSigningProvider::GetMuSig2ParticipantPubkeys(const CPubKey& pubkey) const
 {
     if (m_hide_origin) return {};
@@ -113,6 +122,15 @@ bool FlatSigningProvider::GetTaprootBuilder(const XOnlyPubKey& output_key, Tapro
     return LookupHelper(tr_trees, output_key, builder);
 }
 
+bool FlatSigningProvider::GetQuantumPubKey(const uint256& program, std::vector<unsigned char>& pubkey) const
+{
+    return LookupHelper(quantum_pubkeys, program, pubkey);
+}
+bool FlatSigningProvider::GetQuantumSeed(const uint256& program, QuantumSeed& seed) const
+{
+    return LookupHelper(quantum_seeds, program, seed);
+}
+
 std::vector<CPubKey> FlatSigningProvider::GetMuSig2ParticipantPubkeys(const CPubKey& pubkey) const
 {
     std::vector<CPubKey> participant_pubkeys;
@@ -155,6 +173,8 @@ FlatSigningProvider& FlatSigningProvider::Merge(FlatSigningProvider&& b)
     origins.merge(b.origins);
     tr_trees.merge(b.tr_trees);
     aggregate_pubkeys.merge(b.aggregate_pubkeys);
+    quantum_pubkeys.merge(b.quantum_pubkeys);
+    quantum_seeds.merge(b.quantum_seeds);
     // We shouldn't be merging 2 different sessions, just overwrite with b's sessions.
     if (!musig2_secnonces) musig2_secnonces = b.musig2_secnonces;
     return *this;
@@ -638,4 +658,20 @@ std::vector<std::tuple<uint8_t, uint8_t, std::vector<unsigned char>>> TaprootBui
         }
     }
     return tuples;
+}
+
+bool MultiSigningProvider::GetQuantumPubKey(const uint256& program, std::vector<unsigned char>& pubkey) const
+{
+    for (const auto& provider: m_providers) {
+        if (provider->GetQuantumPubKey(program, pubkey)) return true;
+    }
+    return false;
+}
+
+bool MultiSigningProvider::GetQuantumSeed(const uint256& program, QuantumSeed& seed) const
+{
+    for (const auto& provider: m_providers) {
+        if (provider->GetQuantumSeed(program, seed)) return true;
+    }
+    return false;
 }

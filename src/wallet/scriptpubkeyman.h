@@ -282,6 +282,9 @@ private:
 
     KeyMap m_map_keys GUARDED_BY(cs_desc_man);
     CryptedKeyMap m_map_crypted_keys GUARDED_BY(cs_desc_man);
+    //! Bitcoin Quantum: ML-DSA-44 seeds of qr() descriptors by witness v2 program, plain or encrypted.
+    std::map<uint256, QuantumSeed> m_map_quantum_seeds GUARDED_BY(cs_desc_man);
+    std::map<uint256, std::vector<unsigned char>> m_map_crypted_quantum_seeds GUARDED_BY(cs_desc_man);
 
     //! keeps track of whether Unlock has run a thorough check before
     bool m_decryption_thoroughly_checked = false;
@@ -307,6 +310,8 @@ private:
     bool AddDescriptorKeyWithDB(WalletBatch& batch, const CKey& key, const CPubKey &pubkey) EXCLUSIVE_LOCKS_REQUIRED(cs_desc_man);
 
     KeyMap GetKeys() const EXCLUSIVE_LOCKS_REQUIRED(cs_desc_man);
+    bool AddQuantumSeedWithDB(WalletBatch& batch, const uint256& program, const QuantumSeed& seed) EXCLUSIVE_LOCKS_REQUIRED(cs_desc_man);
+    std::map<uint256, QuantumSeed> GetQuantumSeeds() const EXCLUSIVE_LOCKS_REQUIRED(cs_desc_man);
 
     // Cached FlatSigningProviders to avoid regenerating them each time they are needed.
     mutable std::map<int32_t, FlatSigningProvider> m_map_signing_providers;
@@ -367,6 +372,8 @@ public:
     bool IsHDEnabled() const override;
 
     bool HavePrivateKeys() const override;
+    //! Bitcoin Quantum: load the ML-DSA-44 seeds read from the wallet database.
+    void LoadQuantumSeeds(std::map<uint256, QuantumSeed> seeds, std::map<uint256, std::vector<unsigned char>> crypted_seeds);
     bool HasPrivKey(const CKeyID& keyid) const EXCLUSIVE_LOCKS_REQUIRED(cs_desc_man);
     //! Retrieve the particular key if it is available. Returns nullopt if the key is not in the wallet, or if the wallet is locked.
     std::optional<CKey> GetKey(const CKeyID& keyid) const EXCLUSIVE_LOCKS_REQUIRED(cs_desc_man);

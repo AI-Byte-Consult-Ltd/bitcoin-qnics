@@ -5,6 +5,9 @@
 
 #include <script/sign.h>
 
+#include <crypto/mldsa44.h>
+#include <script/quantum.h>
+
 #include <addresstype.h>
 #include <coins.h>
 #include <consensus/amount.h>
@@ -41,7 +44,9 @@ std::atomic<bool> g_btq_forkid_signing{false};
 
 script_verify_flags BTQSigningVerifyFlags(script_verify_flags flags)
 {
-    return g_btq_forkid_signing ? (flags | SCRIPT_ENABLE_FORKID) : flags;
+    // Witness v2 (ML-DSA-44) spends are checked as after activation; on every
+    // Bitcoin Quantum chain the quantum rules start no later than replay protection.
+    return g_btq_forkid_signing ? (flags | SCRIPT_ENABLE_FORKID | SCRIPT_VERIFY_QUANTUM) : flags;
 }
 
 static SignOptions BTQSignOptions(SignOptions options)
@@ -133,6 +138,23 @@ bool MutableTransactionSignatureCreator::CreateSchnorrSig(const SigningProvider&
     // Use uint256{} as aux_rnd for now.
     if (!key.SignSchnorr(*hash, sig, merkle_root, {})) return false;
     if (m_options.sighash_type) sig.push_back(m_options.sighash_type);
+    return true;
+}
+
+bool MutableTransactionSignatureCreator::CreateQuantumSig(const SigningProvider& provider, const uint256& program, const std::vector<unsigned char>& pk, std::vector<unsigned char>& sig) const
+{
+    QuantumSeed seed;
+    if (!provider.GetQuantumSeed(program, seed) || seed.size() != mldsa44::SEED_SIZE) return false;
+    // The ML-DSA-44 sighash commits to every spent output, like BIP341.
+    if (!m_txdata || !m_txdata->m_spent_outputs_ready) return false;
+    std::vector<unsigned char> out_pk;
+    std::string error;
+    const uint8_t hashtype = static_cast<uint8_t>(m_options.sighash_type & ~SIGHASH_FORKID);
+    if (!quantum::CreateSignature(m_txto, nIn, *m_txdata, program, std::span<const uint8_t, mldsa44::SEED_SIZE>{seed.data(), mldsa44::SEED_SIZE}, hashtype, sig, out_pk, error)) return false;
+    if (out_pk != pk) {
+        sig.clear();
+        return false;
+    }
     return true;
 }
 
@@ -673,9 +695,28 @@ static bool SignStep(const SigningProvider& provider, const BaseSignatureCreator
     whichTypeRet = Solver(scriptPubKey, vSolutions);
 
     switch (whichTypeRet) {
+    case TxoutType::WITNESS_UNKNOWN: {
+        // Bitcoin Quantum: witness v2 with a 32-byte program = SHA256(ML-DSA-44 public key),
+        // spent with the witness [signature, public key].
+        if (vSolutions[0].size() != 1 || vSolutions[0][0] != 2 || vSolutions[1].size() != WITNESS_V2_QUANTUM_SIZE) return false;
+        const uint256 program{std::span<const unsigned char>{vSolutions[1]}};
+        std::vector<unsigned char> pk;
+        if (provider.GetQuantumPubKey(program, pk) && quantum::Program(pk) == program &&
+            creator.CreateQuantumSig(provider, program, pk, sig)) {
+            ret.push_back(std::move(sig));
+            ret.push_back(std::move(pk));
+            return true;
+        }
+        // Keep a signature already in the transaction (e.g. made by another key holder
+        // of the same transaction); ProduceSignature verifies it.
+        if (sigdata.quantum_witness.size() == 2 && quantum::Program(sigdata.quantum_witness[1]) == program) {
+            ret = sigdata.quantum_witness;
+            return true;
+        }
+        return false;
+    }
     case TxoutType::NONSTANDARD:
     case TxoutType::NULL_DATA:
-    case TxoutType::WITNESS_UNKNOWN:
         return false;
     case TxoutType::PUBKEY:
         if (!CreateSig(creator, sigdata, provider, sig, CPubKey(vSolutions[0]), scriptPubKey, sigversion)) return false;
@@ -822,6 +863,10 @@ bool ProduceSignature(const SigningProvider& provider, const BaseSignatureCreato
             sigdata.scriptWitness = CScriptWitness{result};
         }
         result.clear();
+    } else if (solved && whichType == TxoutType::WITNESS_UNKNOWN && !P2SH) {
+        sigdata.witness = true;
+        sigdata.scriptWitness = CScriptWitness{result};
+        result.clear();
     } else if (solved && whichType == TxoutType::WITNESS_UNKNOWN) {
         sigdata.witness = true;
     }
@@ -890,6 +935,14 @@ SignatureData DataFromTransaction(const CMutableTransaction& tx, unsigned int nI
     // Get scripts
     std::vector<std::vector<unsigned char>> solutions;
     TxoutType script_type = Solver(txout.scriptPubKey, solutions);
+
+    // Bitcoin Quantum: its signature can only be checked with every spent output known,
+    // which this function does not have; keep it for ProduceSignature to check.
+    if (script_type == TxoutType::WITNESS_UNKNOWN && solutions.size() == 2 && solutions[0] == std::vector<unsigned char>{2} &&
+        solutions[1].size() == WITNESS_V2_QUANTUM_SIZE && data.scriptWitness.size() == 2 &&
+        quantum::Program(data.scriptWitness[1]) == uint256{std::span<const unsigned char>{solutions[1]}}) {
+        data.quantum_witness = data.scriptWitness.ToVectors();
+    }
     SigVersion sigversion = SigVersion::BASE;
     CScript next_script = txout.scriptPubKey;
 
@@ -956,6 +1009,7 @@ void SignatureData::MergeSignatureData(SignatureData sigdata)
         witness_script = sigdata.witness_script;
     }
     signatures.insert(std::make_move_iterator(sigdata.signatures.begin()), std::make_move_iterator(sigdata.signatures.end()));
+    if (quantum_witness.empty()) quantum_witness = std::move(sigdata.quantum_witness);
 }
 
 namespace {
@@ -966,6 +1020,7 @@ public:
     DummySignatureChecker() = default;
     bool CheckECDSASignature(const std::vector<unsigned char>& sig, const std::vector<unsigned char>& vchPubKey, const CScript& scriptCode, SigVersion sigversion, bool forkid = false) const override { return sig.size() != 0; }
     bool CheckSchnorrSignature(std::span<const unsigned char> sig, std::span<const unsigned char> pubkey, SigVersion sigversion, ScriptExecutionData& execdata, ScriptError* serror, bool forkid = false) const override { return sig.size() != 0; }
+    bool CheckQuantumSignature(std::span<const unsigned char> sig, std::span<const unsigned char> pubkey, ScriptExecutionData& execdata, ScriptError* serror = nullptr) const override { return sig.size() != 0; }
     bool CheckLockTime(const CScriptNum& nLockTime) const override { return true; }
     bool CheckSequence(const CScriptNum& nSequence) const override { return true; }
 };
@@ -1001,6 +1056,13 @@ public:
         // Bitcoin Quantum: after the fork Schnorr signatures carry a hash type byte.
         sig.assign(g_btq_forkid_signing ? 65 : 64, '\000');
         if (g_btq_forkid_signing) sig.back() = SIGHASH_FORKID;
+        return true;
+    }
+    bool CreateQuantumSig(const SigningProvider& provider, const uint256& program, const std::vector<unsigned char>& pk, std::vector<unsigned char>& sig) const override
+    {
+        // Largest form: signature plus an explicit hash type byte.
+        sig.assign(mldsa44::SIGNATURE_SIZE + 1, '\000');
+        sig.back() = SIGHASH_ALL;
         return true;
     }
     std::vector<uint8_t> CreateMuSig2Nonce(const SigningProvider& provider, const CPubKey& aggregate_pubkey, const CPubKey& script_pubkey, const CPubKey& part_pubkey, const uint256* leaf_hash, SigVersion sigversion, const SignatureData& sigdata) const override

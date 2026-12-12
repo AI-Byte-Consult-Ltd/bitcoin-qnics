@@ -12,6 +12,7 @@
 #include <pubkey.h>
 #include <script/keyorigin.h>
 #include <script/script.h>
+#include <support/allocators/secure.h>
 #include <sync.h>
 #include <uint256.h>
 
@@ -28,6 +29,9 @@
 #include <vector>
 
 class MuSig2SecNonce;
+
+/** Bitcoin Quantum: the 32-byte FIPS 204 seed of an ML-DSA-44 key (secret), kept in locked memory. */
+using QuantumSeed = std::vector<unsigned char, secure_allocator<unsigned char>>;
 
 struct ShortestVectorFirstComparator
 {
@@ -181,6 +185,10 @@ public:
     virtual void SetMuSig2SecNonce(const uint256& id, MuSig2SecNonce&& nonce) const {}
     virtual std::optional<std::reference_wrapper<MuSig2SecNonce>> GetMuSig2SecNonce(const uint256& session_id) const { return std::nullopt; }
     virtual void DeleteMuSig2Session(const uint256& session_id) const {}
+    /** Bitcoin Quantum: ML-DSA-44 public key of a witness v2 program (program = SHA256(pubkey)). */
+    virtual bool GetQuantumPubKey(const uint256& program, std::vector<unsigned char>& pubkey) const { return false; }
+    /** Bitcoin Quantum: seed (private key) of the ML-DSA-44 key of a witness v2 program. */
+    virtual bool GetQuantumSeed(const uint256& program, QuantumSeed& seed) const { return false; }
 
     bool GetKeyByXOnly(const XOnlyPubKey& pubkey, CKey& key) const
     {
@@ -229,6 +237,8 @@ public:
     void SetMuSig2SecNonce(const uint256& id, MuSig2SecNonce&& nonce) const override;
     std::optional<std::reference_wrapper<MuSig2SecNonce>> GetMuSig2SecNonce(const uint256& session_id) const override;
     void DeleteMuSig2Session(const uint256& session_id) const override;
+    bool GetQuantumPubKey(const uint256& program, std::vector<unsigned char>& pubkey) const override;
+    bool GetQuantumSeed(const uint256& program, QuantumSeed& seed) const override;
 };
 
 struct FlatSigningProvider final : public SigningProvider
@@ -240,6 +250,8 @@ struct FlatSigningProvider final : public SigningProvider
     std::map<XOnlyPubKey, TaprootBuilder> tr_trees; /** Map from output key to Taproot tree (which can then make the TaprootSpendData */
     std::map<CPubKey, std::vector<CPubKey>> aggregate_pubkeys; /** MuSig2 aggregate pubkeys */
     std::map<uint256, MuSig2SecNonce>* musig2_secnonces{nullptr};
+    std::map<uint256, std::vector<unsigned char>> quantum_pubkeys; /** Bitcoin Quantum: witness v2 program -> ML-DSA-44 public key */
+    std::map<uint256, QuantumSeed> quantum_seeds; /** Bitcoin Quantum: witness v2 program -> ML-DSA-44 seed (secret) */
 
     bool GetCScript(const CScriptID& scriptid, CScript& script) const override;
     bool GetPubKey(const CKeyID& keyid, CPubKey& pubkey) const override;
@@ -253,6 +265,8 @@ struct FlatSigningProvider final : public SigningProvider
     void SetMuSig2SecNonce(const uint256& id, MuSig2SecNonce&& nonce) const override;
     std::optional<std::reference_wrapper<MuSig2SecNonce>> GetMuSig2SecNonce(const uint256& session_id) const override;
     void DeleteMuSig2Session(const uint256& session_id) const override;
+    bool GetQuantumPubKey(const uint256& program, std::vector<unsigned char>& pubkey) const override;
+    bool GetQuantumSeed(const uint256& program, QuantumSeed& seed) const override;
 
     FlatSigningProvider& Merge(FlatSigningProvider&& b) LIFETIMEBOUND;
 };
@@ -343,6 +357,8 @@ public:
     bool GetKey(const CKeyID& keyid, CKey& key) const override;
     bool GetTaprootSpendData(const XOnlyPubKey& output_key, TaprootSpendData& spenddata) const override;
     bool GetTaprootBuilder(const XOnlyPubKey& output_key, TaprootBuilder& builder) const override;
+    bool GetQuantumPubKey(const uint256& program, std::vector<unsigned char>& pubkey) const override;
+    bool GetQuantumSeed(const uint256& program, QuantumSeed& seed) const override;
 };
 
 #endif // BITCOIN_SCRIPT_SIGNINGPROVIDER_H

@@ -8,10 +8,14 @@
 #include <consensus/params.h>
 #include <crypto/mldsa44.h>
 #include <primitives/transaction.h>
+#include <script/descriptor.h>
 #include <script/interpreter.h>
 #include <script/quantum.h>
 #include <script/script.h>
 #include <script/script_error.h>
+#include <script/sign.h>
+#include <script/signingprovider.h>
+#include <util/strencodings.h>
 #include <test/util/setup_common.h>
 #include <util/chaintype.h>
 #include <validation.h>
@@ -205,6 +209,111 @@ BOOST_AUTO_TEST_CASE(activation_height)
 
     const auto test{CreateChainParams(*m_node.args, ChainType::TESTNET4)};
     BOOST_CHECK(!(BTQScriptFlags(test->GetConsensus(), 1'000'000) & SCRIPT_VERIFY_QUANTUM));
+}
+
+BOOST_AUTO_TEST_CASE(qr_descriptor)
+{
+    const auto seed{Seed(7)};
+    quantum::KeyPair keys;
+    BOOST_REQUIRE(quantum::DeriveKeyPair(seed, keys));
+    const CScript spk{quantum::OutputScript(keys.pk)};
+    const uint256 program{quantum::Program(keys.pk)};
+
+    // qr(SEED): private descriptor, the provider gets the seed and the public key.
+    FlatSigningProvider keys_out;
+    std::string error;
+    auto descs{Parse("qr(" + HexStr(seed) + ")", keys_out, error)};
+    BOOST_REQUIRE_MESSAGE(descs.size() == 1, error);
+    const auto& desc{descs[0]};
+    BOOST_CHECK(desc->IsSolvable());
+    BOOST_CHECK(!desc->IsRange());
+    BOOST_CHECK(desc->HavePrivateKeys(keys_out));
+    BOOST_CHECK_EQUAL(keys_out.quantum_seeds.count(program), 1U);
+    BOOST_CHECK(keys_out.keys.empty()); // no secp256k1 key is made from the seed
+
+    // Public string holds the ML-DSA-44 key only; private string gives back the seed.
+    const std::string pub{desc->ToString()};
+    BOOST_CHECK(pub.find(HexStr(keys.pk)) != std::string::npos);
+    BOOST_CHECK(pub.find(HexStr(seed)) == std::string::npos);
+    std::string priv;
+    BOOST_CHECK(desc->ToPrivateString(keys_out, priv));
+    const std::string priv_plain{"qr(" + HexStr(seed) + ")"};
+    BOOST_CHECK_EQUAL(priv, priv_plain + "#" + GetDescriptorChecksum(priv_plain));
+    FlatSigningProvider none;
+    BOOST_CHECK(!desc->ToPrivateString(none, priv));
+
+    std::vector<CScript> scripts;
+    FlatSigningProvider expanded;
+    BOOST_REQUIRE(desc->Expand(0, none, scripts, expanded));
+    BOOST_REQUIRE_EQUAL(scripts.size(), 1U);
+    BOOST_CHECK(scripts[0] == spk);
+    BOOST_CHECK(expanded.quantum_seeds.empty()); // Expand never carries secrets
+    desc->ExpandPrivate(0, keys_out, expanded);
+    BOOST_CHECK_EQUAL(expanded.quantum_seeds.count(program), 1U);
+
+    // qr(PUBKEY) parses to the same public descriptor, watch-only.
+    FlatSigningProvider pub_out;
+    auto watch{Parse(pub, pub_out, error, /*require_checksum=*/true)};
+    BOOST_REQUIRE_MESSAGE(watch.size() == 1, error);
+    BOOST_CHECK_EQUAL(watch[0]->ToString(), pub);
+    BOOST_CHECK(!watch[0]->HavePrivateKeys(pub_out));
+
+    // InferDescriptor knows the key from the provider, else it is just an address.
+    BOOST_CHECK_EQUAL(InferDescriptor(spk, pub_out)->ToString(), pub);
+    BOOST_CHECK(InferDescriptor(spk, none)->ToString().starts_with("addr("));
+
+    // Bad keys
+    FlatSigningProvider bad;
+    BOOST_CHECK(Parse("qr(00)", bad, error).empty());
+    BOOST_CHECK(Parse("qr(xyz)", bad, error).empty());
+    BOOST_CHECK(Parse("sh(qr(" + HexStr(seed) + "))", bad, error).empty());
+    BOOST_CHECK(Parse("wsh(qr(" + HexStr(seed) + "))", bad, error).empty());
+}
+
+BOOST_AUTO_TEST_CASE(sign_with_provider)
+{
+    const auto seed{Seed(9)};
+    quantum::KeyPair keys;
+    BOOST_REQUIRE(quantum::DeriveKeyPair(seed, keys));
+    const CScript spk{quantum::OutputScript(keys.pk)};
+    FlatSigningProvider provider;
+    std::string error;
+    auto descs{Parse("qr(" + HexStr(seed) + ")", provider, error)};
+    BOOST_REQUIRE(descs.size() == 1);
+    std::vector<CScript> scripts;
+    BOOST_REQUIRE(descs[0]->Expand(0, provider, scripts, provider));
+
+    CMutableTransaction tx;
+    tx.vin.emplace_back(COutPoint{Txid::FromUint256(uint256::ONE), 0});
+    tx.vout.emplace_back(49 * COIN, CScript() << OP_TRUE);
+    std::map<COutPoint, Coin> coins;
+    coins.emplace(tx.vin[0].prevout, Coin{CTxOut{50 * COIN, spk}, 1, false});
+
+    const bool old{g_btq_forkid_signing.exchange(true)};
+    std::map<int, bilingual_str> input_errors;
+    // Without the seed: not signed.
+    FlatSigningProvider public_only;
+    public_only.quantum_pubkeys = provider.quantum_pubkeys;
+    CMutableTransaction unsigned_tx{tx};
+    BOOST_CHECK(!SignTransaction(unsigned_tx, &public_only, coins, {}, input_errors));
+    // With the seed: witness [signature, pubkey], valid under the quantum rules.
+    input_errors.clear();
+    BOOST_CHECK(SignTransaction(tx, &provider, coins, {}, input_errors));
+    g_btq_forkid_signing = old;
+    BOOST_REQUIRE_EQUAL(tx.vin[0].scriptWitness.size(), 2U);
+    BOOST_CHECK_EQUAL(tx.vin[0].scriptWitness[0].size(), mldsa44::SIGNATURE_SIZE);
+    BOOST_CHECK(tx.vin[0].scriptWitness.ToVectors()[1] == std::vector<unsigned char>(keys.pk.begin(), keys.pk.end()));
+    const CTransaction ctx{tx};
+    PrecomputedTransactionData txdata;
+    txdata.Init(ctx, {CTxOut{50 * COIN, spk}}, /*force=*/true);
+    ScriptError serror;
+    BOOST_CHECK(VerifyScript(ctx.vin[0].scriptSig, spk, &ctx.vin[0].scriptWitness, QUANTUM,
+                             TransactionSignatureChecker(&ctx, 0, 50 * COIN, txdata, MissingDataBehavior::FAIL), &serror));
+    // The same signature does not cover another amount.
+    PrecomputedTransactionData other;
+    other.Init(ctx, {CTxOut{51 * COIN, spk}}, /*force=*/true);
+    BOOST_CHECK(!VerifyScript(ctx.vin[0].scriptSig, spk, &ctx.vin[0].scriptWitness, QUANTUM,
+                              TransactionSignatureChecker(&ctx, 0, 51 * COIN, other, MissingDataBehavior::FAIL), &serror));
 }
 
 BOOST_AUTO_TEST_SUITE_END()
