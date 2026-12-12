@@ -3,7 +3,8 @@
 
 Every few seconds compares the local tip with the server's and sends the
 missing blocks (raw hex from getblock verbosity 0) to the server's
-/relay/block. Outbound HTTPS only: nothing listens on this machine.
+/relay/block, then the new unconfirmed transactions of the local mempool to
+/relay/tx so the public explorer shows them before they are mined. Outbound HTTPS only: nothing listens on this machine.
 
 Usage: python btq_relay_push.py --datadir <datadir> --server https://host --token-file relay-token.txt
 """
@@ -46,6 +47,7 @@ def main():
     args = ap.parse_args()
     with open(args.token_file, encoding="ascii") as f:
         token = f.read().strip()
+    sent_tx = set()
     while True:
         try:
             mine = local_rpc(args, "getblockcount")
@@ -60,6 +62,15 @@ def main():
                 r = server(args, token, "/relay/block", raw.encode())
                 print(time.strftime("%H:%M:%S"), "block", height, "->", r.get("result") or "accepted",
                       "server height", r.get("height"), flush=True)
+            pool = local_rpc(args, "getrawmempool")
+            sent_tx &= set(pool)
+            for txid in pool:
+                if txid in sent_tx:
+                    continue
+                raw = local_rpc(args, "getrawtransaction", txid)
+                r = server(args, token, "/relay/tx", raw.encode())
+                sent_tx.add(txid)
+                print(time.strftime("%H:%M:%S"), "tx", txid, "->", r.get("error") or "accepted", flush=True)
         except Exception as e:
             print(time.strftime("%H:%M:%S"), "relay:", e, file=sys.stderr, flush=True)
         time.sleep(args.interval)
