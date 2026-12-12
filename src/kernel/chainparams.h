@@ -173,6 +173,8 @@ public:
         std::map<int, uint256> btq_checkpoints{};
         //! -btqrandomxheight=<n>: RandomX proof of work from this height
         std::optional<int> btq_randomx_height{};
+        //! -btqbigblockheight=<n>: 16M block weight from this height
+        std::optional<int> btq_bigblock_height{};
         //! Test of -btcsync behaviour on regtest (no change of network magic).
         bool history_sync_only{false};
     };

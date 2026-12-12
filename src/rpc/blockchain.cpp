@@ -1389,6 +1389,43 @@ static void SoftForkDescPushBack(const CBlockIndex* blockindex, UniValue& softfo
 }
 
 // used by rest.cpp:rest_chaininfo, so cannot be static
+static RPCMethod getsecurityinfo()
+{
+    return RPCMethod{"getsecurityinfo",
+        "Bitcoin Qnics: the reorg depth limit and the last branch it refused (null if none since start).",
+        {},
+        RPCResult{RPCResult::Type::OBJ, "", "", {
+            {RPCResult::Type::NUM, "max_reorg", "-btqmaxreorg (0 = no limit)"},
+            {RPCResult::Type::OBJ, "refused_fork", /*optional=*/true, "the last refused branch", {
+                {RPCResult::Type::STR_HEX, "hash", "a refused header"},
+                {RPCResult::Type::NUM, "height", "its height"},
+                {RPCResult::Type::NUM, "fork_height", "where the branch forks off the active chain"},
+                {RPCResult::Type::NUM, "depth", "blocks of the active chain it would replace"},
+                {RPCResult::Type::NUM_TIME, "time", "when (UNIX time)"},
+                {RPCResult::Type::NUM, "count", "headers refused for this branch"},
+            }},
+        }},
+        RPCExamples{HelpExampleCli("getsecurityinfo", "")},
+        [](const RPCMethod& self, const JSONRPCRequest& request) -> UniValue
+{
+    UniValue obj(UniValue::VOBJ);
+    obj.pushKV("max_reorg", g_btq_max_reorg.load());
+    LOCK(g_btq_refused_fork_mutex);
+    if (g_btq_refused_fork.time != 0) {
+        UniValue f(UniValue::VOBJ);
+        f.pushKV("hash", g_btq_refused_fork.hash.GetHex());
+        f.pushKV("height", g_btq_refused_fork.height);
+        f.pushKV("fork_height", g_btq_refused_fork.fork_height);
+        f.pushKV("depth", g_btq_refused_fork.depth);
+        f.pushKV("time", g_btq_refused_fork.time);
+        f.pushKV("count", g_btq_refused_fork.count);
+        obj.pushKV("refused_fork", std::move(f));
+    }
+    return obj;
+},
+    };
+}
+
 RPCMethod getblockchaininfo()
 {
     return RPCMethod{"getblockchaininfo",
@@ -3657,6 +3694,7 @@ void RegisterBlockchainRPCCommands(CRPCTable& t)
 {
     static const CRPCCommand commands[]{
         {"blockchain", &getblockchaininfo},
+        {"blockchain", &getsecurityinfo},
         {"blockchain", &getchaintxstats},
         {"blockchain", &getblockstats},
         {"blockchain", &getbestblockhash},

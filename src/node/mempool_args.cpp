@@ -46,6 +46,14 @@ util::Result<void> ApplyArgsManOptions(const ArgsManager& argsman, const CChainP
 {
     mempool_opts.check_ratio = argsman.GetIntArg("-checkmempool", mempool_opts.check_ratio);
 
+    // Bitcoin Qnics mainnet: 1 sat/vB minimum relay fee and fee increment (Bitcoin:
+    // 0.1 sat/vB). Every Bitcoin holder holds coins here too, so the cheapest spam
+    // must cost something; a quantum transaction of ~1070 vB pays at least 1070 sat.
+    if (chainparams.GetChainType() == ChainType::MAIN) {
+        mempool_opts.min_relay_feerate = CFeeRate{BTQ_MAINNET_MIN_RELAY_TX_FEE};
+        mempool_opts.incremental_relay_feerate = CFeeRate{BTQ_MAINNET_MIN_RELAY_TX_FEE};
+    }
+
     if (auto mb = argsman.GetIntArg("-maxmempool")) {
         constexpr bool is_32bit{sizeof(void*) == 4};
         if (is_32bit && *mb > MAX_32BIT_MEMPOOL_MB) {

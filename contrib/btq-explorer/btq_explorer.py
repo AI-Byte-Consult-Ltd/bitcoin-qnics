@@ -22,6 +22,7 @@ import html
 import json
 import os
 import queue
+import re
 import sqlite3
 import sys
 import threading
@@ -75,8 +76,10 @@ FOOTER = "NICS AI ECOSYSTEM powered by AI Byte Consult Ltd · independent fork, 
 READ_ONLY_METHODS = {
     "getblockchaininfo", "getblockcount", "getblockhash", "getblock",
     "getmininginfo", "getnetworkhashps", "getnetworkinfo", "scantxoutset", "getrawmempool",
-    "getrawtransaction", "getmempoolinfo",
+    "getrawtransaction", "getmempoolinfo", "getsecurityinfo", "getchaintips",
 }
+HASHRATE_SPIKE = 3.0          # alert when the last 12 blocks ran this many times faster than the last 144
+
 SCAN_MAX_AGE = 6 * 3600       # re-scan an address after this many seconds
 
 
@@ -379,7 +382,10 @@ class Indexer(threading.Thread):
                 if coinbase:
                     reward += v
             fee = sats(tx["fee"]) if "fee" in tx else None
-            data = json.dumps({"vin": vin, "vout": vout}, separators=(",", ":"))
+            d = {"vin": vin, "vout": vout}
+            if coinbase:
+                d["cb"] = tx["vin"][0].get("coinbase", "")
+            data = json.dumps(d, separators=(",", ":"))
             tx_rows.append((tx["txid"], height, i, tx.get("size"), tx.get("vsize"), fee,
                             1 if coinbase else 0, data))
             for a, d in delta.items():
@@ -540,10 +546,77 @@ class AddrIndex:
                 "height": self.height, "scanned_at": self.built_at}
 
 
+def coinbase_message(cb_hex):
+    """Printable text pushed into a coinbase scriptSig (a data push of 8+ printable
+    characters, like the headline in Bitcoin's block 0)."""
+    try:
+        raw = bytes.fromhex(cb_hex or "")
+    except ValueError:
+        return None
+    i, found = 0, []
+    while i < len(raw):
+        op = raw[i]
+        i += 1
+        if 1 <= op <= 75:
+            n = op
+        elif op == 76 and i < len(raw):
+            n, i = raw[i], i + 1
+        elif op == 77 and i + 1 < len(raw):
+            n, i = int.from_bytes(raw[i:i + 2], "little"), i + 2
+        else:
+            continue
+        data, i = raw[i:i + n], i + n
+        if len(data) >= 8 and all(0x20 <= c <= 0x7e for c in data):
+            found.append(data.decode("ascii"))
+    return " ".join(found) or None
+
+
 class App:
     def __init__(self, rpc, dbpath, indexer, scanner, addr_index=None):
         self.rpc, self.dbpath, self.indexer, self.scanner = rpc, dbpath, indexer, scanner
         self.addr_index = addr_index
+
+    def alerts(self):
+        """Network warnings: a branch the node refused (-btqmaxreorg), a competing
+        branch next to the active chain, a hashrate spike. Cached for 60 s."""
+        now = time.time()
+        cached = getattr(self, "_alerts", None)
+        if cached and now - cached[0] < 60:
+            return cached[1]
+        out = []
+        tip = self.indexer.tip or 0
+        try:
+            sec = self.rpc.call("getsecurityinfo")
+            f = sec.get("refused_fork")
+            if f and now - f["time"] < 86400:
+                out.append({"id": f"refused:{f['fork_height']}:{f['depth']}", "kind": "refused_fork",
+                            "text": f"The node refused a competing branch that would replace {f['depth']} blocks "
+                                    f"(it forks off at block {f['fork_height']}; limit {sec['max_reorg']}).",
+                            "time": f["time"]})
+        except Exception:
+            pass
+        try:
+            for t in self.rpc.call("getchaintips"):
+                if t["status"] != "active" and t["height"] >= tip - 100 and t["branchlen"] > 0:
+                    out.append({"id": f"tip:{t['hash']}", "kind": "competing_branch",
+                                "text": f"Competing branch seen: {t['branchlen']} block(s) up to height {t['height']} "
+                                        f"({t['status']}).", "time": int(now)})
+        except Exception:
+            pass
+        try:
+            rx = tip - RANDOMX_HEIGHT
+            if rx >= 48:
+                recent = float(self.rpc.call("getnetworkhashps", 12))
+                base = float(self.rpc.call("getnetworkhashps", min(144, rx)))
+                if base > 0 and recent > HASHRATE_SPIKE * base:
+                    out.append({"id": f"hashrate:{tip // 12}", "kind": "hashrate_spike",
+                                "text": f"Hashrate spike: last 12 blocks {fmt_hashrate(recent)}, "
+                                        f"{recent / base:.1f}x the average of the last {min(144, rx)} ({fmt_hashrate(base)}).",
+                                "time": int(now)})
+        except Exception:
+            pass
+        self._alerts = (now, out)
+        return out
 
     def quantum_stats(self, con):
         """BQN held on quantum (witness v2, bc1z…) addresses and the share of all coins.
@@ -646,7 +719,9 @@ Bitcoin balance at that block exists 1:1 on BQN. The first BQN block is {FORK_HE
             f"<td class='mono'><a href='/block/{r['hash']}'>{esc(r['hash'][:24])}…</a></td></tr>" for r in rows)
         blocks = f"""<div class="card"><h2>Latest blocks</h2><table><tr><th>Height</th><th>Time</th>
 <th class="num">Txs</th><th class="num">Coinbase output</th><th>Hash</th></tr>{trs}</table></div>"""
-        return self.page("Home", stats + blocks, refresh=60)
+        warn = "".join(f"<div class='card' style='border-left:6px solid #c0392b'><b>Network warning.</b> {esc(a['text'])}</div>"
+                       for a in self.alerts())
+        return self.page("Home", warn + stats + blocks, refresh=60)
 
     def block(self, con, key):
         if key.isdigit():
@@ -661,8 +736,11 @@ Bitcoin balance at that block exists 1:1 on BQN. The first BQN block is {FORK_HE
             return None
         txs = con.execute("SELECT txid, coinbase, fee, data FROM txs WHERE height=? ORDER BY idx", (r["height"],)).fetchall()
         trs = []
+        message = None
         for t in txs:
             d = json.loads(t["data"])
+            if t["coinbase"]:
+                message = coinbase_message(d.get("cb"))
             out = sum(o["value"] for o in d["vout"])
             trs.append(f"<tr><td class='mono'><a href='/tx/{t['txid']}'>{esc(t['txid'])}</a>"
                        f"{' <span class=tag>coinbase</span>' if t['coinbase'] else ''}</td>"
@@ -680,7 +758,7 @@ Bitcoin balance at that block exists 1:1 on BQN. The first BQN block is {FORK_HE
 <tr><td>Previous block</td><td>{prev}</td></tr>
 <tr><td>Time</td><td>{ts(r['time'])}</td></tr>
 <tr><td>Transactions</td><td>{r['ntx']}</td></tr>
-<tr><td>Coinbase output</td><td>{fmt(r['reward'])}</td></tr>
+<tr><td>Coinbase output</td><td>{fmt(r['reward'])}</td></tr>{f"<tr><td>Message in the coinbase</td><td><b>{esc(message)}</b></td></tr>" if message else ""}
 <tr><td>Size / weight</td><td>{esc(r['size'])} B / {esc(r['weight'])} WU</td></tr>
 <tr><td>Difficulty (bits)</td><td>{esc(f"{show_difficulty(r['height'], r['bits'], r['difficulty']):.6g}" if r['difficulty'] is not None else '-')} ({esc(r['bits'])}){' <span class="tag">RandomX</span>' if r['height'] >= RANDOMX_HEIGHT else ''}</td></tr>
 </table><p>{' · '.join(nav)}</p></div>
@@ -849,6 +927,8 @@ Bitcoin balance at that block exists 1:1 on BQN. The first BQN block is {FORK_HE
                                       if self.addr_index else None),
                     "blocks": con.execute("SELECT COUNT(*) FROM blocks").fetchone()[0],
                     "quantum": self.quantum_stats(con)}
+        if parts[1:] == ["alerts"]:
+            return {"tip": self.indexer.tip, "alerts": self.alerts()}
         if parts[1:] == ["mempool"]:
             return {"transactions": self.mempool()}
         if len(parts) == 3 and parts[1] == "address":

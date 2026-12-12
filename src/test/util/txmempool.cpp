@@ -7,6 +7,8 @@
 #include <chainparams.h>
 #include <node/context.h>
 #include <node/mempool_args.h>
+#include <common/args.h>
+#include <policy/policy.h>
 #include <policy/rbf.h>
 #include <policy/truc_policy.h>
 #include <txmempool.h>
@@ -28,6 +30,10 @@ CTxMemPool::Options MemPoolOptionsForTest(const NodeContext& node)
     };
     const auto result{ApplyArgsManOptions(*node.args, ::Params(), mempool_opts)};
     Assert(result);
+    // Bitcoin Qnics: the unit tests run on mainnet params but expect Bitcoin's
+    // relay fees; the Bitcoin Qnics mainnet defaults are checked in btq_fork_tests.
+    if (!node.args->IsArgSet("-incrementalrelayfee")) mempool_opts.incremental_relay_feerate = CFeeRate{DEFAULT_INCREMENTAL_RELAY_FEE};
+    if (!node.args->IsArgSet("-minrelaytxfee")) mempool_opts.min_relay_feerate = CFeeRate{DEFAULT_MIN_RELAY_TX_FEE};
     return mempool_opts;
 }
 

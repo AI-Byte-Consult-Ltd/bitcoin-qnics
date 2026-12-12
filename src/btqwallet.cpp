@@ -390,8 +390,14 @@ bool HandlePrepare(NodeContext& node, HTTPRequest* req)
     if (!LoadCoins(node, *from_script, coins, error)) return Error(req, HTTP_INTERNAL_SERVER_ERROR, error);
     std::sort(coins.spendable.begin(), coins.spendable.end(), [](const auto& a, const auto& b) { return a.txout.nValue > b.txout.nValue; });
 
-    // Witness v2 outputs are 43 bytes; anything below this as change goes to the fee instead.
-    constexpr CAmount MIN_CHANGE{1000};
+    // Change below the dust limit of the change output goes to the fee instead; a
+    // payment below the dust limit of its output would not be relayed.
+    const CFeeRate dust_rate{node.mempool ? node.mempool->m_opts.dust_relay_feerate : CFeeRate{DUST_RELAY_TX_FEE}};
+    const CAmount MIN_CHANGE{GetDustThreshold(CTxOut{0, *from_script}, dust_rate)};
+    const CAmount min_payment{GetDustThreshold(CTxOut{0, to_script}, dust_rate)};
+    if (!send_all && value < min_payment) {
+        return Error(req, HTTP_BAD_REQUEST, strprintf("Amount too small: at least %s Bitcoin Qnics to this address", Btq(min_payment)));
+    }
     CMutableTransaction tx;
     tx.version = 2;
     tx.nLockTime = coins.tip_height;
@@ -421,7 +427,7 @@ bool HandlePrepare(NodeContext& node, HTTPRequest* req)
         SetDummyWitness(trial);
         fee = fee_rate.GetFee(GetVirtualTransactionSize(CTransaction{trial}));
         value = in_sum - fee;
-        if (value < MIN_CHANGE) return Error(req, HTTP_BAD_REQUEST, "Balance too small to pay the fee");
+        if (value < min_payment) return Error(req, HTTP_BAD_REQUEST, "Balance too small to pay the fee");
         done = true;
     }
     if (!done) {

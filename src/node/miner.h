@@ -62,6 +62,9 @@ private:
 
     // Chain context for the block
     int nHeight;
+    // Bitcoin Qnics: weight/sigops limits for nHeight (16M weight from BTQBigBlockHeight)
+    uint64_t m_max_weight{0};
+    uint64_t m_max_sigops{0};
     int64_t m_lock_time_cutoff;
 
     const CChainParams& chainparams;

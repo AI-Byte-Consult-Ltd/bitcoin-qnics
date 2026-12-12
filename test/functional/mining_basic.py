@@ -33,6 +33,7 @@ from test_framework.messages import (
     COIN,
     DEFAULT_BLOCK_RESERVED_WEIGHT,
     MAX_BLOCK_WEIGHT,
+    MAX_BLOCK_WEIGHT_BTQ,
     MAX_SEQUENCE_NONFINAL,
     MINIMUM_BLOCK_RESERVED_WEIGHT,
     ser_uint256,
@@ -394,8 +395,8 @@ class MiningTest(BitcoinTestFramework):
         self.log.info("Test that node will fail to start when user provide invalid -blockreservedweight")
         self.stop_node(0)
         self.nodes[0].assert_start_raises_init_error(
-            extra_args=[f"-blockreservedweight={MAX_BLOCK_WEIGHT + 1}"],
-            expected_msg=f"Error: -blockreservedweight ({MAX_BLOCK_WEIGHT + 1}) exceeds consensus maximum block weight ({MAX_BLOCK_WEIGHT})",
+            extra_args=[f"-blockreservedweight={MAX_BLOCK_WEIGHT_BTQ + 1}"],
+            expected_msg=f"Error: -blockreservedweight ({MAX_BLOCK_WEIGHT_BTQ + 1}) exceeds consensus maximum block weight ({MAX_BLOCK_WEIGHT_BTQ})",
         )
 
         self.log.info(f"Test that node will fail to start when user provide -blockreservedweight below {MINIMUM_BLOCK_RESERVED_WEIGHT}")
@@ -408,8 +409,8 @@ class MiningTest(BitcoinTestFramework):
         self.log.info("Test that node will fail to start when user provide invalid -blockmaxweight")
         self.stop_node(0)
         self.nodes[0].assert_start_raises_init_error(
-            extra_args=[f"-blockmaxweight={MAX_BLOCK_WEIGHT + 1}"],
-            expected_msg=f"Error: -blockmaxweight ({MAX_BLOCK_WEIGHT + 1}) exceeds consensus maximum block weight ({MAX_BLOCK_WEIGHT})",
+            extra_args=[f"-blockmaxweight={MAX_BLOCK_WEIGHT_BTQ + 1}"],
+            expected_msg=f"Error: -blockmaxweight ({MAX_BLOCK_WEIGHT_BTQ + 1}) exceeds consensus maximum block weight ({MAX_BLOCK_WEIGHT_BTQ})",
         )
 
         self.log.info("Test that node will fail to start when -blockmaxweight is lower than -blockreservedweight")

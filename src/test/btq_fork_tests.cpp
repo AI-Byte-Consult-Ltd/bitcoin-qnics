@@ -7,8 +7,13 @@
 #include <arith_uint256.h>
 #include <chain.h>
 #include <chainparams.h>
+#include <consensus/consensus.h>
 #include <key.h>
+#include <node/mempool_args.h>
+#include <policy/policy.h>
 #include <pow.h>
+#include <txmempool.h>
+#include <kernel/mempool_options.h>
 #include <pow_randomx.h>
 #include <randomx.h>
 #include <rpc/util.h>
@@ -56,6 +61,46 @@ BOOST_AUTO_TEST_CASE(mainnet_fork_height)
     for (const auto chain : {ChainType::TESTNET, ChainType::TESTNET4, ChainType::SIGNET, ChainType::REGTEST}) {
         BOOST_CHECK(!CreateChainParams(*m_node.args, chain)->GetConsensus().BTQForkActive(1'000'000'000));
     }
+}
+
+BOOST_AUTO_TEST_CASE(mainnet_big_blocks_from_980000)
+{
+    const auto& c = CreateChainParams(*m_node.args, ChainType::MAIN)->GetConsensus();
+    BOOST_CHECK_EQUAL(c.BTQBigBlockHeight, 980000);
+    BOOST_CHECK_EQUAL(c.MaxBlockWeight(979999), 4'000'000u);
+    BOOST_CHECK_EQUAL(c.MaxBlockSigOpsCost(979999), 80'000);
+    BOOST_CHECK_EQUAL(c.MaxBlockWeight(980000), 16'000'000u);
+    BOOST_CHECK_EQUAL(c.MaxBlockSigOpsCost(980000), 320'000);
+    BOOST_CHECK_EQUAL(c.MaxBlockWeight(980000), MAX_BLOCK_WEIGHT_BTQ);
+    BOOST_CHECK(MAX_BLOCK_SERIALIZED_SIZE >= MAX_BLOCK_WEIGHT_BTQ / WITNESS_SCALE_FACTOR);
+    // Bitcoin and the test networks keep 4M at every height.
+    for (const auto chain : {ChainType::TESTNET, ChainType::TESTNET4, ChainType::SIGNET, ChainType::REGTEST, ChainType::BTQTEST}) {
+        const auto& t = CreateChainParams(*m_node.args, chain)->GetConsensus();
+        BOOST_CHECK_EQUAL(t.MaxBlockWeight(1'000'000'000), MAX_BLOCK_WEIGHT);
+        BOOST_CHECK_EQUAL(t.MaxBlockSigOpsCost(1'000'000'000), MAX_BLOCK_SIGOPS_COST);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(mainnet_relay_fee_and_quantum_dust)
+{
+    // 1 sat/vB minimum relay fee on mainnet, Bitcoin's 0.1 sat/vB elsewhere.
+    for (const auto chain : {ChainType::MAIN, ChainType::REGTEST}) {
+        const auto params{CreateChainParams(*m_node.args, chain)};
+        ArgsManager args;
+        CTxMemPool::Options opts;
+        BOOST_REQUIRE(ApplyArgsManOptions(args, *params, opts));
+        const CAmount expected{chain == ChainType::MAIN ? 1000 : 100};
+        BOOST_CHECK_EQUAL(opts.min_relay_feerate.GetFeePerK(), expected);
+        BOOST_CHECK_EQUAL(opts.incremental_relay_feerate.GetFeePerK(), expected);
+    }
+    // Spending a quantum output needs ~975 vB, so its dust limit is higher.
+    const CFeeRate dust{DUST_RELAY_TX_FEE};
+    CScript quantum;
+    quantum << OP_2 << std::vector<unsigned char>(32, 0x11);
+    BOOST_CHECK_EQUAL(GetDustThreshold(CTxOut{0, quantum}, dust), 3054);
+    CScript p2wpkh;
+    p2wpkh << OP_0 << std::vector<unsigned char>(20, 0x11);
+    BOOST_CHECK_EQUAL(GetDustThreshold(CTxOut{0, p2wpkh}, dust), 294);
 }
 
 BOOST_AUTO_TEST_CASE(difficulty_reset_and_adjustment)

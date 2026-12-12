@@ -10,9 +10,12 @@
 #include <cstdint>
 
 /** The maximum allowed size for a serialized block, in bytes (only for buffer size limits) */
-inline constexpr unsigned int MAX_BLOCK_SERIALIZED_SIZE{4'000'000};
+inline constexpr unsigned int MAX_BLOCK_SERIALIZED_SIZE{16'000'000}; // Bitcoin Qnics: the largest block of any height (see MAX_BLOCK_WEIGHT_BTQ)
 /** The maximum allowed weight for a block, see BIP 141 (network rule) */
 inline constexpr unsigned int MAX_BLOCK_WEIGHT{4'000'000};
+/** Bitcoin Qnics: block weight limit from consensus.BTQBigBlockHeight (room for quantum signatures).
+ *  Consensus::Params::MaxBlockWeight(height) gives the limit of a height; this is the largest of all. */
+inline constexpr unsigned int MAX_BLOCK_WEIGHT_BTQ{16'000'000};
 /** The maximum allowed number of signature check operations in a block (network rule) */
 inline constexpr int64_t MAX_BLOCK_SIGOPS_COST{80'000};
 /** Coinbase transaction outputs can only be spent after this number of new blocks (network rule) */
