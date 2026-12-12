@@ -41,6 +41,40 @@ Built and covered by tests (`src/test/btq_fork_tests.cpp`,
       vector, difficulty reset, seed epochs), `test/functional/feature_btq_randomx.py`.
       Limits: a farm of ordinary servers or a botnet is still stronger than one home PC;
       checkpoints protect the history, more independent miners protect the tip.
+- [x] **Bigger blocks: 16 million weight units from block 980 000** (owner's decision
+      2026-12-12). A quantum transaction (ML-DSA-44: 2420-byte signature + 1312-byte key)
+      is about 7× larger than a Bitcoin one, so with Bitcoin's 4M limit a block would hold
+      only ~930 of them; 16M holds ~3700 (16 MB worst case per block). The change is a flag
+      day set in advance, the way Satoshi described raising the limit in 2010: blocks up to
+      979 999 keep 4M weight / 80 000 sigops, from `consensus.BTQBigBlockHeight` (980 000)
+      the limit is 16M weight / 320 000 sigops. The per-transaction limits (standard
+      400 000 weight, consensus 4M) do not change. P2P messages may be up to 16 MB. The
+      miner and `getblocktemplate` use the limit of the next block's height. Regtest:
+      `-btqbigblockheight=<n>`. Tests: `btq_fork_tests/mainnet_big_blocks_from_980000`,
+      `test/functional/feature_btq_bigblock.py` (a 7.6M block is refused before the
+      height, accepted and relayed at it; a 19M block is refused).
+- [x] **Network protections before the opening** (owner's decision 2026-12-12):
+      *Fees:* on mainnet `-minrelaytxfee` and `-incrementalrelayfee` default to 1 sat/vB
+      (Bitcoin: 0.1), so a ~1070 vB quantum transaction pays at least 1070 sat. *Dust:* a
+      quantum (witness v2) output needs ~975 vB to spend, so its dust limit is 3054 sat at
+      the default `-dustrelayfee`; the web wallet never makes change or payments below it.
+      *Reorg depth limit* (`-btqmaxreorg`, default 10 on mainnet, 0 = off; like the
+      finalization of Bitcoin Cash): once synced, the block 10 below the tip is final and
+      headers forking off at or below it are refused (`bad-fork-prior-finalized`); natural
+      races are 1–2 blocks. A node cut off for longer than that follows the network again
+      after a restart with `-btqmaxreorg=0`. `getsecurityinfo` shows the limit and the last
+      refused branch. *Alerts:* the explorer's `/api/alerts` (and a banner on its home page)
+      reports a refused branch, a competing branch next to the tip and a hashrate spike
+      (last 12 blocks over 3× the last 144); a bot job sends each new alert to the owner.
+      *Coinbase message:* `setcoinbasetext "<text>" <not_before>` puts up to 80 printable
+      bytes into the coinbase of the first mined block whose time is at or after
+      `not_before`, like the headline in Bitcoin's block 0; the explorer shows it on the
+      block page. Tests: `feature_btq_protect.py`, `feature_btq_explorer.py`,
+      `btq_fork_tests/mainnet_relay_fee_and_quantum_dust`.
+- [x] **Opening of the network: 3 January 2027, 20:15 Sofia (18:15 UTC)**, the minute of
+      Bitcoin's block 0. The opening block is the first block whose timestamp is at or
+      after that minute (not a fixed height); its coinbase carries a newspaper headline of
+      that day, and it becomes a checkpoint in the public release.
 - [x] **Checkpoints** (`consensus.BTQCheckpoints`, owner's decision 2026-12-12):
       979 499 (last shared Bitcoin block), 979 500 (fork block) and 979 540. A header
       at a checkpoint height must carry exactly that hash, and once a checkpoint block

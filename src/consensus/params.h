@@ -162,6 +162,16 @@ struct Params {
     int BTQRandomXHeight{std::numeric_limits<int>::max()};
     uint256 powLimitRandomX;
     bool BTQRandomXActive(int height) const { return BTQForkActive(height) && height >= BTQRandomXHeight; }
+    /**
+     * Bitcoin Qnics larger blocks for quantum signatures (owner's decision
+     * 2026-12-12): block weight 16 000 000 (and sigop cost x4) from this height,
+     * 4 000 000 before it. Set in advance, as Satoshi suggested in 2010.
+     * std::numeric_limits<int>::max() = never.
+     */
+    int BTQBigBlockHeight{std::numeric_limits<int>::max()};
+    bool BTQBigBlocksActive(int height) const { return BTQForkActive(height) && height >= BTQBigBlockHeight; }
+    unsigned int MaxBlockWeight(int height) const { return BTQBigBlocksActive(height) ? 16'000'000u : 4'000'000u; }
+    int64_t MaxBlockSigOpsCost(int height) const { return BTQBigBlocksActive(height) ? 320'000 : 80'000; }
     std::chrono::seconds PowTargetSpacing() const
     {
         return std::chrono::seconds{nPowTargetSpacing};

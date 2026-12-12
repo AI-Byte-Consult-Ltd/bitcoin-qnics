@@ -102,6 +102,23 @@ enum class SynchronizationState {
 /** Documentation for argument 'checklevel'. */
 extern const std::vector<std::string> CHECKLEVEL_DOC;
 
+/** Bitcoin Qnics: the node never reorganizes away more than this many blocks of its
+ *  active chain once it is out of initial block download (0 = no limit). Set from
+ *  -btqmaxreorg; default 10 on mainnet, 0 on the test networks. */
+inline constexpr int BTQ_DEFAULT_MAX_REORG{10};
+extern std::atomic<int> g_btq_max_reorg;
+/** The last branch refused by -btqmaxreorg (count = headers refused for it). */
+struct BTQRefusedFork {
+    uint256 hash;
+    int height{0};
+    int fork_height{0};
+    int depth{0};
+    int64_t time{0};
+    int count{0};
+};
+extern Mutex g_btq_refused_fork_mutex;
+extern BTQRefusedFork g_btq_refused_fork GUARDED_BY(g_btq_refused_fork_mutex);
+
 CAmount GetBlockSubsidy(int nHeight, const Consensus::Params& consensusParams);
 
 bool FatalError(kernel::Notifications& notifications, BlockValidationState& state, const bilingual_str& message);

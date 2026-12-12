@@ -728,9 +728,10 @@ void SetupServerArgs(ArgsManager& argsman, bool can_listen_ipc)
     argsman.AddArg("-whitelistrelay", strprintf("Add 'relay' permission to whitelisted peers with default permissions. This will accept relayed transactions even when not relaying transactions (default: %d)", DEFAULT_WHITELISTRELAY), ArgsManager::ALLOW_ANY, OptionsCategory::NODE_RELAY);
 
 
-    argsman.AddArg("-blockmaxweight=<n>", strprintf("Set maximum BIP141 block weight (default: %d)", DEFAULT_BLOCK_MAX_WEIGHT), ArgsManager::ALLOW_ANY | ArgsManager::DEBUG_ONLY, OptionsCategory::BLOCK_CREATION);
+    argsman.AddArg("-blockmaxweight=<n>", strprintf("Set maximum BIP141 block weight (default: %d, capped by the consensus limit of each height)", DEFAULT_BLOCK_MAX_WEIGHT_BTQ), ArgsManager::ALLOW_ANY | ArgsManager::DEBUG_ONLY, OptionsCategory::BLOCK_CREATION);
     argsman.AddArg("-blockreservedweight=<n>", strprintf("Reserve space for the fixed-size block header plus the largest coinbase transaction the mining software may add to the block. Only affects mining RPC clients, not IPC clients. (default: %d).", DEFAULT_BLOCK_RESERVED_WEIGHT), ArgsManager::ALLOW_ANY, OptionsCategory::BLOCK_CREATION);
     argsman.AddArg("-blockmintxfee=<amt>", strprintf("Set lowest fee rate (in %s/kvB) for transactions to be included in block creation. (default: %s)", CURRENCY_UNIT, FormatMoney(DEFAULT_BLOCK_MIN_TX_FEE)), ArgsManager::ALLOW_ANY, OptionsCategory::BLOCK_CREATION);
+    argsman.AddArg("-btqmaxreorg=<n>", strprintf("Never reorganize away more than <n> blocks of the active chain once synced; 0 = no limit (default: %d on mainnet, 0 on test networks)", BTQ_DEFAULT_MAX_REORG), ArgsManager::ALLOW_ANY, OptionsCategory::OPTIONS);
     argsman.AddArg("-btqminefullmem", "Mine with RandomX in full mode: about 2 GiB of memory, many times more tries per second; blocks are still validated in light mode (default: 1)", ArgsManager::ALLOW_ANY, OptionsCategory::BLOCK_CREATION);
     argsman.AddArg("-blockversion=<n>", "Override block version to test forking scenarios", ArgsManager::ALLOW_ANY | ArgsManager::DEBUG_ONLY, OptionsCategory::BLOCK_CREATION);
 
@@ -792,6 +793,7 @@ static bool AppInitServers(NodeContext& node)
     if (args.GetBoolArg("-rest", DEFAULT_REST_ENABLE)) StartREST(&node);
     if (args.IsArgSet("-btqwallet") && !args.IsArgNegated("-btqwallet")) StartBTQWallet(&node);
     BTQRandomXSetMiningFullMem(args.GetBoolArg("-btqminefullmem", true));
+    g_btq_max_reorg = std::max<int64_t>(0, args.GetIntArg("-btqmaxreorg", Params().GetChainType() == ChainType::MAIN ? BTQ_DEFAULT_MAX_REORG : 0));
     StartHTTPServer();
     return true;
 }

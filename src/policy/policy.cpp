@@ -52,7 +52,13 @@ CAmount GetDustThreshold(const CTxOut& txout, const CFeeRate& dustRelayFeeIn)
     // satisfaction is lower (a single BIP340 signature) but this computation was
     // kept to not further reduce the dust level.
     // See discussion in https://github.com/bitcoin/bitcoin/pull/22779 for details.
-    if (txout.scriptPubKey.IsWitnessProgram(witnessversion, witnessprogram)) {
+    if (txout.scriptPubKey.IsWitnessProgram(witnessversion, witnessprogram) && witnessversion == 2 && witnessprogram.size() == 32) {
+        // Bitcoin Qnics: spending a quantum (ML-DSA-44) output takes a 2420-byte
+        // signature and a 1312-byte public key in the witness (with their length
+        // prefixes 3 + 3 bytes and the item count 1), so the dust limit is higher.
+        // 3054 satoshis at the default rate of 3000 sat/kvB.
+        nSize += (32 + 4 + 1 + ((1 + 3 + 2420 + 3 + 1312) / WITNESS_SCALE_FACTOR) + 4);
+    } else if (txout.scriptPubKey.IsWitnessProgram(witnessversion, witnessprogram)) {
         // sum the sizes of the parts of a transaction input
         // with 75% segwit discount applied to the script size.
         nSize += (32 + 4 + 1 + (107 / WITNESS_SCALE_FACTOR) + 4);

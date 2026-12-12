@@ -209,6 +209,14 @@ static bool GenerateBlock(ChainstateManager& chainman, CBlock&& block, uint64_t&
     return true;
 }
 
+// Bitcoin Qnics: a message for the coinbase of the next mined block, like the
+// newspaper headline Satoshi put into block 0. Used once (by the first block found
+// whose timestamp is at or after not_before), then cleared.
+static Mutex g_btq_coinbase_text_mutex;
+static std::string g_btq_coinbase_text GUARDED_BY(g_btq_coinbase_text_mutex);
+static int64_t g_btq_coinbase_not_before GUARDED_BY(g_btq_coinbase_text_mutex){0};
+static constexpr size_t BTQ_MAX_COINBASE_TEXT{80};
+
 static UniValue generateBlocks(ChainstateManager& chainman, node::BlockTemplateManager& block_template_manager, const CScript& coinbase_output_script, int nGenerate, uint64_t nMaxTries)
 {
     UniValue blockHashes(UniValue::VARR);
@@ -233,6 +241,16 @@ static UniValue generateBlocks(ChainstateManager& chainman, node::BlockTemplateM
             coinbase.vin[0].scriptSig << extra_nonce;
             block.vtx[0] = MakeTransactionRef(std::move(coinbase));
         }
+        std::string text;
+        {
+            LOCK(g_btq_coinbase_text_mutex);
+            if (!g_btq_coinbase_text.empty() && block.nTime >= g_btq_coinbase_not_before) text = g_btq_coinbase_text;
+        }
+        if (!text.empty()) {
+            CMutableTransaction coinbase{*block.vtx[0]};
+            coinbase.vin[0].scriptSig << std::vector<unsigned char>(text.begin(), text.end());
+            block.vtx[0] = MakeTransactionRef(std::move(coinbase));
+        }
 
         std::shared_ptr<const CBlock> block_out;
         if (!GenerateBlock(chainman, std::move(block), nMaxTries, block_out, /*process_new_block=*/true)) {
@@ -242,6 +260,11 @@ static UniValue generateBlocks(ChainstateManager& chainman, node::BlockTemplateM
         if (block_out) {
             --nGenerate;
             blockHashes.push_back(block_out->GetHash().GetHex());
+            if (!text.empty()) {
+                LOCK(g_btq_coinbase_text_mutex);
+                if (g_btq_coinbase_text == text) g_btq_coinbase_text.clear();
+                LogInfo("Bitcoin Qnics: coinbase message \"%s\" mined in block %s", text, block_out->GetHash().ToString());
+            }
         }
     }
     return blockHashes;
@@ -364,6 +387,41 @@ static RPCMethod generatetoaddress()
     CScript coinbase_output_script = GetScriptForDestination(destination);
 
     return generateBlocks(chainman, block_template_manager, coinbase_output_script, num_blocks, max_tries);
+},
+    };
+}
+
+static RPCMethod setcoinbasetext()
+{
+    return RPCMethod{"setcoinbasetext",
+        "Bitcoin Qnics: put a message into the coinbase of the next block mined by generatetoaddress / generatetodescriptor,\n"
+        "like the newspaper headline in Bitcoin's block 0. It is used by the first block found whose timestamp is at or\n"
+        "after not_before, then cleared. An empty text clears it; no arguments shows the current setting.",
+        {
+            {"text", RPCArg::Type::STR, RPCArg::Optional::OMITTED, "Printable ASCII, at most 80 bytes"},
+            {"not_before", RPCArg::Type::NUM, RPCArg::Default{0}, "UNIX time; earlier blocks do not carry the message"},
+        },
+        RPCResult{RPCResult::Type::OBJ, "", "", {
+            {RPCResult::Type::STR, "text", "the pending message (empty: none)"},
+            {RPCResult::Type::NUM, "not_before", "UNIX time"},
+        }},
+        RPCExamples{HelpExampleCli("setcoinbasetext", "\"The Times 03/Jan/2027 ...\" 1799000100")},
+        [](const RPCMethod& self, const JSONRPCRequest& request) -> UniValue
+{
+    LOCK(g_btq_coinbase_text_mutex);
+    if (!request.params[0].isNull()) {
+        const std::string text{request.params[0].get_str()};
+        if (text.size() > BTQ_MAX_COINBASE_TEXT) throw JSONRPCError(RPC_INVALID_PARAMETER, strprintf("text is %u bytes, at most %u", text.size(), BTQ_MAX_COINBASE_TEXT));
+        for (const unsigned char c : text) {
+            if (c < 0x20 || c > 0x7e) throw JSONRPCError(RPC_INVALID_PARAMETER, "text must be printable ASCII");
+        }
+        g_btq_coinbase_text = text;
+        g_btq_coinbase_not_before = request.params[1].isNull() ? 0 : request.params[1].getInt<int64_t>();
+    }
+    UniValue r(UniValue::VOBJ);
+    r.pushKV("text", g_btq_coinbase_text);
+    r.pushKV("not_before", g_btq_coinbase_not_before);
+    return r;
 },
     };
 }
@@ -1071,8 +1129,9 @@ static RPCMethod getblocktemplate()
     result.pushKV("mintime", GetMinimumTime(pindexPrev, consensusParams.DifficultyAdjustmentInterval()));
     result.pushKV("mutable", std::move(aMutable));
     result.pushKV("noncerange", "00000000ffffffff");
-    int64_t nSigOpLimit = MAX_BLOCK_SIGOPS_COST;
-    int64_t nSizeLimit = MAX_BLOCK_SERIALIZED_SIZE;
+    const int next_height{pindexPrev->nHeight + 1};
+    int64_t nSigOpLimit = consensusParams.MaxBlockSigOpsCost(next_height);
+    int64_t nSizeLimit = consensusParams.MaxBlockWeight(next_height);
     if (fPreSegWit) {
         CHECK_NONFATAL(nSigOpLimit % WITNESS_SCALE_FACTOR == 0);
         nSigOpLimit /= WITNESS_SCALE_FACTOR;
@@ -1082,7 +1141,7 @@ static RPCMethod getblocktemplate()
     result.pushKV("sigoplimit", nSigOpLimit);
     result.pushKV("sizelimit", nSizeLimit);
     if (!fPreSegWit) {
-        result.pushKV("weightlimit", MAX_BLOCK_WEIGHT);
+        result.pushKV("weightlimit", consensusParams.MaxBlockWeight(next_height));
     }
     result.pushKV("curtime", block_header.GetBlockTime());
     result.pushKV("bits", strprintf("%08x", block_header.nBits));
@@ -1210,6 +1269,7 @@ void RegisterMiningRPCCommands(CRPCTable& t)
         {"hidden", &generatetodescriptor},
         {"hidden", &generateblock},
         {"hidden", &generate},
+        {"mining", &setcoinbasetext},
     };
     for (const auto& c : commands) {
         t.appendCommand(c.name, &c);

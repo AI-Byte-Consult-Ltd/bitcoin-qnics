@@ -326,6 +326,8 @@ BASE_SCRIPTS = [
     'feature_btq_btcsync.py',
     'feature_btq_checkpoint.py',
     'feature_btq_randomx.py',
+    'feature_btq_bigblock.py',
+    'feature_btq_protect.py',
     'feature_reindex_init.py',
     'feature_cltv.py',
     'rpc_uptime.py',

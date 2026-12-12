@@ -112,9 +112,26 @@ class BTQExplorerTest(BitcoinTestFramework):
             bad = qaddr[:-1] + ("q" if qaddr[-1] != "q" else "p")
             assert_equal(json.loads(self.get(f"/api/address/{bad}")[1]), {"error": "invalid address"})
 
-            self.log.info("New blocks are picked up")
+            self.log.info("No network warnings on a quiet chain")
+            assert_equal(json.loads(self.get("/api/alerts")[1])["alerts"], [])
+
+            self.log.info("New blocks are picked up; a coinbase message is shown on the block page")
+            msg = "The Test Times 03/Jan/2027 Bitcoin Qnics opens"
+            node.setcoinbasetext(msg)
             self.generatetoaddress(node, 2, qaddr)
             self.wait_api("/api/status", lambda j: j.get("blocks") == height + 2)
+            code, page = self.get(f"/block/{height + 1}")
+            assert "Message in the coinbase" in page and msg in page
+            code, page = self.get(f"/block/{height + 2}")
+            assert "Message in the coinbase" not in page
+
+            self.log.info("A competing branch shows a network warning")
+            node.invalidateblock(node.getblockhash(height + 2))
+            self.generatetoaddress(node, 2, legacy)  # the old block height+2 is now a side branch
+            node.reconsiderblock(node.getblockhash(height + 1))
+            j = self.wait_api("/api/alerts", lambda j: any(a["kind"] == "competing_branch" for a in j["alerts"]), timeout=90)
+            code, page = self.get("/")
+            assert "Network warning" in page
         finally:
             proc.terminate()
             proc.wait(timeout=10)

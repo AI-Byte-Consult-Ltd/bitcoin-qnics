@@ -2660,7 +2660,7 @@ bool Chainstate::ConnectBlock(const CBlock& block, BlockValidationState& state, 
         // * p2sh (when P2SH enabled in flags and excludes coinbase)
         // * witness (when witness enabled in flags and excludes coinbase)
         nSigOpsCost += GetTransactionSigOpCost(tx, view, flags);
-        if (nSigOpsCost > MAX_BLOCK_SIGOPS_COST) {
+        if (nSigOpsCost > params.GetConsensus().MaxBlockSigOpsCost(pindex->nHeight)) {
             state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-blk-sigops", "too many sigops");
             break;
         }
@@ -4074,7 +4074,7 @@ bool CheckBlock(const CBlock& block, BlockValidationState& state, const Consensu
     // checks that use witness data may be performed here.
 
     // Size limits
-    if (block.vtx.empty() || block.vtx.size() * WITNESS_SCALE_FACTOR > MAX_BLOCK_WEIGHT || ::GetSerializeSize(TX_NO_WITNESS(block)) * WITNESS_SCALE_FACTOR > MAX_BLOCK_WEIGHT)
+    if (block.vtx.empty() || block.vtx.size() * WITNESS_SCALE_FACTOR > MAX_BLOCK_WEIGHT_BTQ || ::GetSerializeSize(TX_NO_WITNESS(block)) * WITNESS_SCALE_FACTOR > MAX_BLOCK_WEIGHT_BTQ)
         return state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-blk-length", "size limits failed");
 
     // First transaction must be coinbase, the rest must not be
@@ -4103,7 +4103,9 @@ bool CheckBlock(const CBlock& block, BlockValidationState& state, const Consensu
     {
         nSigOps += GetLegacySigOpCount(*tx);
     }
-    if (nSigOps * WITNESS_SCALE_FACTOR > MAX_BLOCK_SIGOPS_COST)
+    // Bitcoin Qnics: the limit of the largest height here (no height without context);
+    // ConnectBlock enforces the limit of the block's own height on the full sigop cost.
+    if (nSigOps * WITNESS_SCALE_FACTOR > MAX_BLOCK_SIGOPS_COST * (MAX_BLOCK_WEIGHT_BTQ / MAX_BLOCK_WEIGHT))
         return state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-blk-sigops", "out-of-bounds SigOpCount");
 
     if (fCheckPOW && fCheckMerkleRoot)
@@ -4194,6 +4196,10 @@ arith_uint256 CalculateClaimedHeadersWork(std::span<const CBlockHeader> headers)
     return total_work;
 }
 
+std::atomic<int> g_btq_max_reorg{0};
+Mutex g_btq_refused_fork_mutex;
+BTQRefusedFork g_btq_refused_fork GUARDED_BY(g_btq_refused_fork_mutex){};
+
 /** Context-dependent validity checks.
  *  By "context", we mean only the previous block headers, but not the UTXO
  *  set; UTXO-related validity checks are done in ConnectBlock().
@@ -4228,6 +4234,30 @@ static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidatio
             const CBlockIndex* known{chainman.m_blockman.LookupBlockIndex(cp->second)};
             if (known && known->nHeight == cp->first && pindexPrev->GetAncestor(std::min(cp->first, pindexPrev->nHeight)) != known->GetAncestor(std::min(cp->first, pindexPrev->nHeight))) {
                 return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "bad-fork-prior-to-btq-checkpoint", strprintf("header at height %d forks off before checkpoint %d", nHeight, cp->first));
+            }
+        }
+    }
+
+    // Bitcoin Qnics reorg depth limit (-btqmaxreorg, like the finalization of
+    // Bitcoin Cash): once synced, the block max_reorg below the tip is final and no
+    // header may fork off at or below it. Natural races are 1-2 blocks; a deeper
+    // rewrite needs a restart with -btqmaxreorg=0. Not applied during initial sync.
+    if (const int max_reorg{g_btq_max_reorg.load()}; max_reorg > 0 && !chainman.IsInitialBlockDownload()) {
+        const CBlockIndex* tip{chainman.ActiveChain().Tip()};
+        if (tip && tip->nHeight > max_reorg) {
+            const CBlockIndex* final_block{tip->GetAncestor(tip->nHeight - max_reorg)};
+            if (pindexPrev->GetAncestor(std::min(final_block->nHeight, pindexPrev->nHeight)) != final_block->GetAncestor(std::min(final_block->nHeight, pindexPrev->nHeight)) ||
+                nHeight <= final_block->nHeight) {
+                const CBlockIndex* fork{chainman.ActiveChain().FindFork(*pindexPrev)};
+                const int depth{tip->nHeight - (fork ? fork->nHeight : 0)};
+                {
+                    LOCK(g_btq_refused_fork_mutex);
+                    const bool same{g_btq_refused_fork.fork_height == (fork ? fork->nHeight : 0) && g_btq_refused_fork.depth == depth};
+                    g_btq_refused_fork = {.hash = block.GetHash(), .height = nHeight, .fork_height = fork ? fork->nHeight : 0, .depth = depth, .time = GetTime(), .count = same ? g_btq_refused_fork.count + 1 : 1};
+                    if (!same) LogWarning("Bitcoin Qnics: refused a branch that forks off %d blocks below the tip (limit %d), at height %d; header %s at height %d. Restart with -btqmaxreorg=0 to follow it.",
+                                          depth, max_reorg, fork ? fork->nHeight : 0, block.GetHash().ToString(), nHeight);
+                }
+                return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "bad-fork-prior-finalized", strprintf("header at height %d forks off %d blocks below the tip (limit %d)", nHeight, depth, max_reorg));
             }
         }
     }
@@ -4281,6 +4311,25 @@ static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidatio
     return true;
 }
 
+/** Bitcoin Qnics: CheckBlock has no height, so it checks size and legacy sigops
+ *  against the largest limit (16M weight). This applies the limit of the block's own
+ *  height, with Bitcoin's reject reasons. Non-witness data is committed by the merkle
+ *  root. ProcessNewBlock runs it right after CheckBlock (so, as in Bitcoin, an oversized
+ *  block is dropped without marking it invalid) and ContextualCheckBlock runs it again. */
+static bool BTQCheckBlockLimitsAtHeight(const CBlock& block, BlockValidationState& state, const Consensus::Params& consensus, int height)
+{
+    const unsigned int max_weight{consensus.MaxBlockWeight(height)};
+    if (block.vtx.size() * WITNESS_SCALE_FACTOR > max_weight || ::GetSerializeSize(TX_NO_WITNESS(block)) * WITNESS_SCALE_FACTOR > max_weight) {
+        return state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-blk-length", "size limits failed");
+    }
+    int64_t legacy_sigops{0};
+    for (const auto& tx : block.vtx) legacy_sigops += GetLegacySigOpCount(*tx);
+    if (legacy_sigops * WITNESS_SCALE_FACTOR > consensus.MaxBlockSigOpsCost(height)) {
+        return state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-blk-sigops", "out-of-bounds SigOpCount");
+    }
+    return true;
+}
+
 /** NOTE: This function is not currently invoked by ConnectBlock(), so we
  *  should consider upgrade issues if we change which consensus rules are
  *  enforced in this function (eg by adding a new consensus rule). See comment
@@ -4290,6 +4339,9 @@ static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidatio
 static bool ContextualCheckBlock(const CBlock& block, BlockValidationState& state, const ChainstateManager& chainman, const CBlockIndex* pindexPrev)
 {
     const int nHeight = pindexPrev == nullptr ? 0 : pindexPrev->nHeight + 1;
+
+    // Bitcoin Qnics: the Bitcoin size and legacy-sigop limits below BTQBigBlockHeight.
+    if (!BTQCheckBlockLimitsAtHeight(block, state, chainman.GetConsensus(), nHeight)) return false;
 
     // Enforce BIP113 (Median Time Past).
     bool enforce_locktime_median_time_past{false};
@@ -4337,7 +4389,7 @@ static bool ContextualCheckBlock(const CBlock& block, BlockValidationState& stat
     // large by filling up the coinbase witness, which doesn't change
     // the block hash, so we couldn't mark the block as permanently
     // failed).
-    if (GetBlockWeight(block) > MAX_BLOCK_WEIGHT) {
+    if (GetBlockWeight(block) > chainman.GetConsensus().MaxBlockWeight(nHeight)) {
         return state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-blk-weight", strprintf("%s : weight limit failed", __func__));
     }
 
@@ -4582,6 +4634,11 @@ bool ChainstateManager::ProcessNewBlock(const std::shared_ptr<const CBlock>& blo
         // https://lists.linuxfoundation.org/pipermail/bitcoin-dev/2019-February/016697.html.  Because CheckBlock() is
         // not very expensive, the anti-DoS benefits of caching failure (of a definitely-invalid block) are not substantial.
         bool ret = CheckBlock(*block, state, GetConsensus());
+        if (ret) {
+            if (const CBlockIndex* prev{m_blockman.LookupBlockIndex(block->hashPrevBlock)}) {
+                ret = BTQCheckBlockLimitsAtHeight(*block, state, GetConsensus(), prev->nHeight + 1);
+            }
+        }
         if (ret) {
             // Store to disk
             ret = AcceptBlock(block, state, &pindex, force_processing, nullptr, new_block, min_pow_checked);

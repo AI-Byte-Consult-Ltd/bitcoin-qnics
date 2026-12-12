@@ -141,6 +141,8 @@ util::NotNullUniquePtr<CBlockTemplate> BlockAssembler::CreateNewBlock()
     CBlockIndex* pindexPrev = m_chainstate.m_chain.Tip();
     assert(pindexPrev != nullptr);
     nHeight = pindexPrev->nHeight + 1;
+    m_max_weight = std::min<uint64_t>(*Assert(m_options.block_max_weight), chainparams.GetConsensus().MaxBlockWeight(nHeight));
+    m_max_sigops = static_cast<uint64_t>(chainparams.GetConsensus().MaxBlockSigOpsCost(nHeight));
 
     pblock->nVersion = m_chainstate.m_chainman.m_versionbitscache.ComputeBlockVersion(pindexPrev, chainparams.GetConsensus());
     // -regtest only: allow overriding block.nVersion with
@@ -248,12 +250,11 @@ util::NotNullUniquePtr<CBlockTemplate> BlockAssembler::CreateNewBlock()
 
 bool BlockAssembler::TestChunkBlockLimits(int64_t chunk_weight, int64_t chunk_sigops_cost) const
 {
-    // block_max_weight has been flattened before block assembly limit checks.
-    Assert(m_options.block_max_weight);
-    if (nBlockWeight + chunk_weight >= m_options.block_max_weight) {
+    // m_max_weight = min(block_max_weight, consensus limit at nHeight).
+    if (nBlockWeight + chunk_weight >= m_max_weight) {
         return false;
     }
-    if (nBlockSigOpsCost + chunk_sigops_cost >= MAX_BLOCK_SIGOPS_COST) {
+    if (nBlockSigOpsCost + chunk_sigops_cost >= m_max_sigops) {
         return false;
     }
     return true;
@@ -325,10 +326,8 @@ void BlockAssembler::addChunks()
             m_mempool->SkipBuilderChunk();
             ++nConsecutiveFailed;
 
-            // block_max_weight has been flattened before block assembly limit checks.
-            Assert(m_options.block_max_weight);
             if (nConsecutiveFailed > MAX_CONSECUTIVE_FAILURES && nBlockWeight +
-                    BLOCK_FULL_ENOUGH_WEIGHT_DELTA > *m_options.block_max_weight) {
+                    BLOCK_FULL_ENOUGH_WEIGHT_DELTA > m_max_weight) {
                 // Give up if we're close to full and haven't succeeded in a while
                 return;
             }

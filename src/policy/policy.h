@@ -23,6 +23,8 @@ class CScript;
 
 /** Default for -blockmaxweight, which controls the range of block weights the mining code will create **/
 inline constexpr unsigned int DEFAULT_BLOCK_MAX_WEIGHT{MAX_BLOCK_WEIGHT};
+/** Bitcoin Qnics: default -blockmaxweight of the miner; the block assembler clamps it to the consensus limit of each height. */
+inline constexpr unsigned int DEFAULT_BLOCK_MAX_WEIGHT_BTQ{MAX_BLOCK_WEIGHT_BTQ};
 /** Default for -blockreservedweight **/
 inline constexpr unsigned int DEFAULT_BLOCK_RESERVED_WEIGHT{8000};
 /** Default sigops cost to reserve for coinbase transaction outputs when creating block templates. */
@@ -68,6 +70,8 @@ inline constexpr unsigned int MAX_STANDARD_SCRIPTSIG_SIZE{1650};
 inline constexpr unsigned int DUST_RELAY_TX_FEE{3000};
 /** Default for -minrelaytxfee, minimum relay fee for transactions */
 inline constexpr unsigned int DEFAULT_MIN_RELAY_TX_FEE{100};
+/** Bitcoin Qnics: -minrelaytxfee and -incrementalrelayfee default on mainnet (1 sat/vB). */
+inline constexpr unsigned int BTQ_MAINNET_MIN_RELAY_TX_FEE{1000};
 /** Maximum number of transactions per cluster (default) */
 inline constexpr unsigned int DEFAULT_CLUSTER_LIMIT{64};
 /** Maximum size of cluster in virtual kilobytes */
