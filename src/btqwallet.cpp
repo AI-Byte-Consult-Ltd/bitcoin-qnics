@@ -453,6 +453,16 @@ bool HandlePrepare(NodeContext& node, HTTPRequest* req)
     obj.pushKV("fee", Btq(fee));
     obj.pushKV("change_sats", change);
     obj.pushKV("inputs", (int)tx.vin.size());
+    // The coins being spent, so the wallet can check the transaction and
+    // compute the signature hashes itself (BIP341-style hashes commit to them).
+    UniValue spent_json{UniValue::VARR};
+    for (const auto& out : spent) {
+        UniValue o{UniValue::VOBJ};
+        o.pushKV("amount_sats", out.nValue);
+        o.pushKV("script", HexStr(out.scriptPubKey));
+        spent_json.push_back(std::move(o));
+    }
+    obj.pushKV("spent", std::move(spent_json));
     return Reply(req, HTTP_OK, obj);
 }
 
