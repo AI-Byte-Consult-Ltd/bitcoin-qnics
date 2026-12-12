@@ -56,6 +56,7 @@ into peers.txt (one per line, port 8433) and restart the node.
 Step 3. Mining (optional)
 -------------------------
 Windows: 3-mine.bat                     Linux: ./3-mine.sh [threads]
+(Default: all CPU cores but one.)
 CPU mining for testing and small setups. The first run creates your quantum key
 in quantum-key.json; rewards go to its bc1z... address and are spendable after
 100 blocks. quantum-key.json is real money: back it up offline, never share it.

@@ -1,5 +1,7 @@
 # Bitcoin Qnics: CPU mining on several threads to your quantum (bc1z...) address.
-param([string]$Data, [int]$Threads = 4)
+param([string]$Data, [int]$Threads = 0)
+# Default: all CPU cores but one, so the computer stays usable (RandomX is CPU-heavy).
+if ($Threads -le 0) { $Threads = [Math]::Max(1, [Environment]::ProcessorCount - 1) }
 $ErrorActionPreference = "Continue"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
