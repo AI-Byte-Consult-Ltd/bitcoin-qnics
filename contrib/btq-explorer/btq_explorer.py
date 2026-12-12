@@ -67,6 +67,8 @@ def fmt_hashrate(hps):
             return f"{hps / scale:.2f} {unit}"
     return f"{hps:.0f} H/s"
 HRP = "bc"                    # bech32 prefix (--hrp for test chains)
+QHRP = "bqn"                  # prefix of quantum (witness v2) addresses (--qhrp for test chains)
+QHRP_FOR = {"bc": "bqn", "tb": "tbqn", "tq": "tqn", "bcrt": "bqnrt"}
 NAME = "BQN Explorer"
 FULL_NAME = "Bitcoin Qnics (BQN) · Quantum-Proof Bitcoin"
 FOOTER = "NICS AI ECOSYSTEM powered by AI Byte Consult Ltd · independent fork, not affiliated with Bitcoin Core"
@@ -207,6 +209,33 @@ def segwit_decode(addr, hrp=None):
     return ver, bytes(prog)
 
 
+def segwit_encode(hrp, ver, prog):
+    data = [ver] + _convertbits(prog, 8, 5, True)
+    const = 1 if ver == 0 else 0x2bc830a3
+    pm = _polymod(_hrp_expand(hrp) + data + [0] * 6) ^ const
+    return hrp + "1" + "".join(BECH32_CHARSET[d] for d in data) + "".join(BECH32_CHARSET[(pm >> 5 * (5 - i)) & 31] for i in range(6))
+
+
+def to_canon(addr):
+    """Quantum addresses are stored in their older Bitcoin spelling (bc1z…), as the address index has them."""
+    if not addr:
+        return addr
+    dec = segwit_decode(addr, QHRP)
+    if dec and dec[0] == 2 and len(dec[1]) == 32:
+        return segwit_encode(HRP, 2, dec[1])
+    return addr
+
+
+def to_show(addr):
+    """Quantum addresses are shown with their own prefix (bqn1z…)."""
+    if not addr:
+        return addr
+    dec = segwit_decode(addr, HRP)
+    if dec and dec[0] == 2 and len(dec[1]) == 32:
+        return segwit_encode(QHRP, 2, dec[1])
+    return addr
+
+
 def address_info(addr):
     """Return (kind, description) for a mainnet address, or None if invalid."""
     addr = addr.strip()
@@ -221,7 +250,9 @@ def address_info(addr):
         return None
     dec = segwit_decode(addr)
     if dec is None:
-        return None
+        dec = segwit_decode(addr, QHRP)
+        if dec is None or dec[0] != 2 or len(dec[1]) != 32:
+            return None
     ver, prog = dec
     if ver == 0:
         return ("p2wpkh", "SegWit v0 (P2WPKH)") if len(prog) == 20 else ("p2wsh", "SegWit v0 script (P2WSH)")
@@ -331,7 +362,7 @@ class Indexer(threading.Thread):
                 for x in tx["vin"]:
                     p = x.get("prevout") or {}
                     spk = p.get("scriptPubKey", {})
-                    a = spk.get("address")
+                    a = to_canon(spk.get("address"))
                     v = sats(p.get("value", 0))
                     vin.append({"txid": x.get("txid"), "vout": x.get("vout"), "address": a,
                                 "type": spk.get("type"), "value": v})
@@ -340,7 +371,7 @@ class Indexer(threading.Thread):
             vout = []
             for o in tx["vout"]:
                 spk = o["scriptPubKey"]
-                a = spk.get("address")
+                a = to_canon(spk.get("address"))
                 v = sats(o["value"])
                 vout.append({"n": o["n"], "address": a, "type": spk.get("type"), "value": v})
                 if a:
@@ -445,6 +476,7 @@ def ts(t):
 
 def addr_link(a, typ=None):
     if a:
+        a = to_show(a)
         return f'<a class="mono" href="/address/{quote(a)}">{esc(a)}</a>'
     return f'<span class="muted">{esc(typ or "no address")}</span>'
 
@@ -582,8 +614,8 @@ class App:
 <div class="stat">Quantum-protected<b>{fmt(q['sat'])}</b></div>
 <div class="stat">Quantum addresses<b>{q['addresses']}</b></div>
 <div class="stat">Share of all coins<b>{(f"{q['share'] * 100:.6f} %") if q['share'] is not None else '-'}</b></div>
-</div><p class="muted">Quantum-protected = coins on bc1z… addresses (ML-DSA-44, witness v2). All other coins, including every
-balance carried over from Bitcoin, stay spendable with their old keys; their owners can move them to a bc1z… address at any time.</p><p class="muted">Indexer: {esc(self.indexer.status)}.{(' Address index: ' + format(self.addr_index.addresses, ',') + ' addresses at block ' + str(self.addr_index.height) + '.') if self.addr_index else ''} Bitcoin Qnics forked from Bitcoin at block {FORK_HEIGHT - 1:,}; every
+</div><p class="muted">Quantum-protected = coins on bqn1z… addresses (ML-DSA-44, witness v2). All other coins, including every
+balance carried over from Bitcoin, stay spendable with their old keys; their owners can move them to a bqn1z… address at any time.</p><p class="muted">Indexer: {esc(self.indexer.status)}.{(' Address index: ' + format(self.addr_index.addresses, ',') + ' addresses at block ' + str(self.addr_index.height) + '.') if self.addr_index else ''} Bitcoin Qnics forked from Bitcoin at block {FORK_HEIGHT - 1:,}; every
 Bitcoin balance at that block exists 1:1 on BQN. The first BQN block is {FORK_HEIGHT:,}{(' (parent ' + esc(first['prev']) + ')') if first else ''}.</p></div>"""
         trs = "".join(
             f"<tr><td><a href='/block/{r['height']}'>{r['height']}</a></td><td>{ts(r['time'])}</td>"
@@ -665,10 +697,19 @@ Bitcoin balance at that block exists 1:1 on BQN. The first BQN block is {FORK_HE
         info = address_info(addr)
         if not info:
             return self.page("Address", f"<div class='card'><h1>Invalid address</h1><p class='mono'>{esc(addr)}</p>"
-                             "<p>Supported: 1…, 3…, bc1q…, bc1p… and quantum bc1z… mainnet addresses.</p></div>")
+                             "<p>Supported: 1…, 3…, bc1q…, bc1p… and quantum bqn1z… mainnet addresses.</p></div>")
         kind, desc = info
         if kind != "p2pkh" and kind != "p2sh":
             addr = addr.lower()
+        typed = addr
+        addr = to_canon(addr)
+        shown = to_show(addr)
+        old_note = ""
+        if kind == "quantum":
+            old_note = (f"<tr><td>Older spelling</td><td><span class='mono'>{esc(addr)}</span><div class='muted'>"
+                        + ("You entered the older Bitcoin-style spelling of this address. " if typed != shown else "")
+                        + "Same address and same coins: only the prefix and the last 6 characters (checksum) differ. "
+                        "Wallets accept both; new wallets show bqn1z….</div></td></tr>")
         source, scan = self.balance_base(con, addr)
         pos = self.scanner.position(addr) if source == "scan" else None
         rows = con.execute("SELECT a.txid, a.height, a.delta, b.time FROM addr_tx a LEFT JOIN blocks b ON b.height=a.height "
@@ -698,7 +739,7 @@ Bitcoin balance at that block exists 1:1 on BQN. The first BQN block is {FORK_HE
                       for r in rows) or f"<tr><td colspan=4 class='muted'>No transactions since block {FORK_HEIGHT}.</td></tr>"
         qtag = " <span class='tag q'>quantum-safe</span>" if kind == "quantum" else ""
         body = f"""<div class="card"><h1>Address{qtag}</h1><table class="kv">
-<tr><td>Address</td><td class="mono">{esc(addr)}</td></tr>
+<tr><td>Address</td><td class="mono">{esc(shown)}</td></tr>{old_note}
 <tr><td>Type</td><td>{esc(desc)}</td></tr>
 <tr><td>Balance</td><td>{bal}<div class="muted">{esc(note)}</div></td></tr>
 <tr><td>Unspent outputs{(' at block ' + str(scan['height'])) if source == 'index' else ''}</td><td>{esc(scan['utxos']) if scan is not None else '-'}</td></tr></table></div>
@@ -770,6 +811,9 @@ Bitcoin balance at that block exists 1:1 on BQN. The first BQN block is {FORK_HE
             return ("page", self.page("Not found", f"<div class='card'><h1>Not found</h1><p class='mono'>{esc(q)}</p>"
                                       f"<p>No BQN block or transaction with this hash (v1 indexes blocks from {FORK_HEIGHT}).</p></div>"))
         if address_info(q):
+            info = address_info(q)
+            if info[0] not in ("p2pkh", "p2sh"):
+                q = to_show(to_canon(q.lower()))
             return ("redirect", f"/address/{quote(q)}")
         return ("page", self.page("Not found", f"<div class='card'><h1>Not understood</h1><p class='mono'>{esc(q)}</p>"
                                   "<p>Enter a block height, block hash, transaction id or address.</p></div>"))
@@ -790,13 +834,13 @@ Bitcoin balance at that block exists 1:1 on BQN. The first BQN block is {FORK_HE
             if not info:
                 return {"error": "invalid address"}
             if info[0] not in ("p2pkh", "p2sh"):
-                a = a.lower()
+                a = to_canon(a.lower())
             source, scan = self.balance_base(con, a)
             if scan is None:
-                return {"address": a, "status": "scanning"}
+                return {"address": to_show(a), "status": "scanning"}
             later = con.execute("SELECT COALESCE(SUM(delta),0) FROM addr_tx WHERE address=? AND height>?",
                                 (a, scan["height"])).fetchone()[0]
-            return {"address": a, "type": info[0], "balance_sat": scan["total"] + later,
+            return {"address": to_show(a), "type": info[0], "balance_sat": scan["total"] + later,
                     "scanned_height": scan["height"], "scanned_at": scan["scanned_at"], "source": source}
         return None
 
@@ -862,7 +906,7 @@ def make_handler(app, log):
 
 
 def main():
-    global FORK_HEIGHT, RANDOMX_HEIGHT, HRP
+    global FORK_HEIGHT, RANDOMX_HEIGHT, HRP, QHRP
     here = os.path.dirname(os.path.abspath(__file__))
     ap = argparse.ArgumentParser(description=FULL_NAME)
     ap.add_argument("--datadir", required=True, help="bitcoind data directory (for the .cookie file)")
@@ -875,10 +919,12 @@ def main():
     ap.add_argument("--fork-height", type=int, default=FORK_HEIGHT, help="first BQN block (test chains only)")
     ap.add_argument("--randomx-height", type=int, default=RANDOMX_HEIGHT, help="first RandomX block (test chains only)")
     ap.add_argument("--hrp", default=HRP, help="bech32 address prefix (test chains only)")
+    ap.add_argument("--qhrp", default=None, help="quantum address prefix (default from --hrp: bc→bqn, bcrt→bqnrt, tq→tqn)")
     ap.add_argument("--addr-index", default=os.path.join(here, "data", "addrindex.sqlite"),
                     help="full address index from btq_utxo_index.py (used if the file exists)")
     args = ap.parse_args()
     FORK_HEIGHT, RANDOMX_HEIGHT, HRP = args.fork_height, args.randomx_height, args.hrp
+    QHRP = args.qhrp or QHRP_FOR.get(HRP, HRP + "qn")
 
     os.makedirs(os.path.dirname(args.db), exist_ok=True)
     logpath = os.path.join(os.path.dirname(args.db), "explorer.log")

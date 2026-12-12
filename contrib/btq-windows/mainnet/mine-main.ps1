@@ -25,7 +25,7 @@ if (-not (Test-Path $addrFile)) {
     (Get-Content $keyFile -Raw | ConvertFrom-Json).address | Set-Content -Encoding ASCII $addrFile
 }
 $key = [pscustomobject]@{ address = (Get-Content $addrFile -Raw).Trim() }
-if ($key.address -notmatch '^bc1z[02-9ac-hj-np-z]{58}$') { Write-Host "В mining-address.txt не квантовый адрес bc1z: $($key.address)" -ForegroundColor Red; exit 1 }
+if ($key.address -notmatch '^(bc1z|bqn1z)[02-9ac-hj-np-z]{58}$') { Write-Host "В mining-address.txt не квантовый адрес bqn1z (или bc1z): $($key.address)" -ForegroundColor Red; exit 1 }
 Write-Host "Адрес для наград: $($key.address)" -ForegroundColor Cyan
 Write-Host "Потоков майнинга: $Threads. Остановить: закрыть окно."
 

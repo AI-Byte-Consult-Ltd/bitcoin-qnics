@@ -193,6 +193,10 @@ globalThis.BTQVerify = (function () {
     if (ver === 0 && prog.length !== 20 && prog.length !== 32) return null;
     return { ver, prog: Uint8Array.from(prog) };
   }
+  // Bitcoin Qnics: quantum (witness v2, 32-byte) addresses have their own prefix, bqn1z…;
+  // the older Bitcoin-style spelling bc1z… of the same address is still accepted.
+  const QHRP = { bc: 'bqn', tb: 'tbqn', tq: 'tqn', bcrt: 'bqnrt' };
+  const qhrpOf = (hrp) => QHRP[hrp] || hrp;
   function segwitEncode(hrp, ver, prog) {
     const d = [ver, ...convert(prog, 8, 5, true)];
     const p = polymod([...hrpExpand(hrp), ...d, 0, 0, 0, 0, 0, 0]) ^ (ver === 0 ? 1 : 0x2bc830a3);
@@ -210,7 +214,11 @@ globalThis.BTQVerify = (function () {
   }
   // scriptPubKey of an address, computed here (not by the node)
   async function addressScript(addr, hrp) {
-    const sw = segwitDecode(hrp, addr.trim());
+    let sw = segwitDecode(hrp, addr.trim());
+    if (!sw) {
+      const q = segwitDecode(qhrpOf(hrp), addr.trim());
+      if (q && q.ver === 2 && q.prog.length === 32) sw = q;
+    }
     if (sw) return hex(cat(Uint8Array.of(sw.ver ? 0x50 + sw.ver : 0, sw.prog.length), sw.prog));
     const b = await b58check(addr.trim());
     if (!b) return null;
@@ -221,7 +229,7 @@ globalThis.BTQVerify = (function () {
   }
   // own witness v2 output: OP_2 PUSH32 SHA256(ML-DSA-44 public key)
   async function ownScript(pubkeyHex) { return '5220' + hex(await sha256(unhex(pubkeyHex))); }
-  async function ownAddress(pubkeyHex, hrp) { return segwitEncode(hrp, 2, await sha256(unhex(pubkeyHex))); }
+  async function ownAddress(pubkeyHex, hrp) { return segwitEncode(qhrpOf(hrp), 2, await sha256(unhex(pubkeyHex))); }
 
   function parseTx(h) {
     const b = unhex(h); let p = 0;
@@ -319,7 +327,7 @@ globalThis.BTQVerify = (function () {
   let ml = null;      // WebAssembly exports
   let info = null;    // chain info from the node
   let pubkey = null;  // hex
-  let address = null;
+  let address = null, shownAddress = null;
   let pending = null; // prepared transaction
 
   async function api(path, body) {
@@ -414,9 +422,10 @@ globalThis.BTQVerify = (function () {
     pubkey = deriveKey(getSeed());
     const a = await api('address', { pubkey });
     // the address is computed here too: a node that names another address is refused
-    if (a.address !== await BTQVerify.ownAddress(pubkey, info.hrp)) throw new Error(L('Узел назвал чужой адрес. Кошелёк остановлен.'));
-    address = a.address;
-    $('address').textContent = address;
+    if (await BTQVerify.addressScript(a.address, info.hrp) !== await BTQVerify.ownScript(pubkey)) throw new Error(L('Узел назвал чужой адрес. Кошелёк остановлен.'));
+    address = a.address;  // as the node writes it (older nodes: bc1z…), for the node's API
+    shownAddress = await BTQVerify.ownAddress(pubkey, info.hrp);  // bqn1z…
+    $('address').textContent = shownAddress;
     screen('wallet');
     await refresh();
   }
@@ -543,7 +552,7 @@ globalThis.BTQVerify = (function () {
   };
   $('refresh').onclick = refresh;
   $('copy').onclick = async () => {
-    try { await navigator.clipboard.writeText(address); $('copy').textContent = L('Скопировано'); }
+    try { await navigator.clipboard.writeText(shownAddress); $('copy').textContent = L('Скопировано'); }
     catch (e) { const r = document.createRange(); r.selectNodeContents($('address')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); $('copy').textContent = L('Выделено, скопируйте вручную'); }
     setTimeout(() => { $('copy').textContent = L('Скопировать адрес'); }, 2500);
   };
@@ -701,7 +710,7 @@ globalThis.BTQVerify = (function () {
       if (inputs.length) {
         const prep = await api('legacy/prepare', { to: address, inputs: inputs.map(({ address: _, ...x }) => x) });
         legacy.prep = prep;
-        text += '\n\n' + L('Перенос: ') + prep.amount + L(' BQN, комиссия ') + prep.fee + ' BQN\n→ ' + address;
+        text += '\n\n' + L('Перенос: ') + prep.amount + L(' BQN, комиссия ') + prep.fee + ' BQN\n→ ' + shownAddress;
         show('legacyConfirm', true);
       }
       msg('legacyResult', text);

@@ -285,6 +285,7 @@ bool HandleInfo(NodeContext& node, HTTPRequest* req)
     UniValue obj{UniValue::VOBJ};
     obj.pushKV("chain", node.chainman->GetParams().GetChainTypeString());
     obj.pushKV("hrp", node.chainman->GetParams().Bech32HRP());
+    obj.pushKV("qhrp", node.chainman->GetParams().Bech32QuantumHRP());
     obj.pushKV("height", WITH_LOCK(::cs_main, return node.chainman->ActiveChain().Height()));
     obj.pushKV("fork_height", consensus.BTQForkHeight);
     obj.pushKV("quantum_height", consensus.BTQQuantumHeight);
@@ -503,7 +504,7 @@ bool HandleSend(NodeContext& node, HTTPRequest* req)
 //
 // The browser derives secp256k1 keys from an old Bitcoin key or seed phrase and
 // never sends them. It sends public keys; the node returns their addresses, finds
-// their coins, builds one transaction that moves everything to a bc1z address,
+// their coins, builds one transaction that moves everything to a bqn1z (quantum) address,
 // returns the signature hashes (with SIGHASH_FORKID), and finally assembles the
 // signatures the browser made into scriptSig / witness and broadcasts.
 

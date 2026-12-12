@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# CPU mining on several threads to your quantum (bc1z...) address. Ctrl+C stops.
+# CPU mining on several threads to your quantum (bqn1z...) address. Ctrl+C stops.
 set -uo pipefail
 source "$(dirname "$0")/settings.sh"
 # Default: all CPU cores but one (RandomX is CPU-heavy).

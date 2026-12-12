@@ -126,10 +126,16 @@ Built and covered by tests (`src/test/btq_fork_tests.cpp`,
 
 Not built yet:
 
-- [ ] Own address formats. Addresses and private keys are still Bitcoin's
-      formats (`1...`, `3...`, `bc1...`): the same keys own coins on both
-      chains and replay protection keeps transactions apart, but a user can
-      confuse the two. Changing it needs the Bitcoin test vectors regenerated.
+- [x] **Own prefix for quantum addresses** (owner's word 2026-12-12): witness v2
+      outputs with a 32-byte program are written `bqn1z...` (test chains
+      `tqn1z...`, regtest `bqnrt1z...`, testnet/signet `tbqn1z...`). Same
+      program, only the prefix and the 6-character checksum differ. The older
+      spelling `bc1z...` (printed paper wallets, early addresses) still decodes
+      everywhere: node, web wallet, explorer (which shows it as bqn1z with a
+      note). Only display/encoding; scripts and consensus are unchanged.
+- [ ] Other address formats are still Bitcoin's (`1...`, `3...`, `bc1q...`,
+      `bc1p...`): the same keys own coins on both chains and replay protection
+      keeps transactions apart, but a user can confuse the two.
 - [x] **Web wallet (prototype)** for phones and desktop, keys in the browser,
       node bridge `-btqwallet`: see [bitcoin-quantum-wallet.md](bitcoin-quantum-wallet.md).
 - [x] **Quantum keys in the node wallet and PSBT.** Descriptor `qr(SEED)` (32-byte

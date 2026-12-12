@@ -98,7 +98,11 @@ def address_to_key(addr, hrp):
         assert hashlib.sha256(hashlib.sha256(raw[:21]).digest()).digest()[:4] == raw[21:], addr
         return bytes((0 if raw[0] == 0 else 1,)) + raw[1:21]
     a = addr.lower()
-    data = [CHARSET.index(c) for c in a[len(hrp) + 1:-6]]
+    h = a[:a.rfind("1")]
+    # Bitcoin Qnics quantum prefix (bqn1z…): the index keeps the older spelling (bc1z…)
+    qhrp = {"bc": "bqn", "tb": "tbqn", "tq": "tqn", "bcrt": "bqnrt"}.get(hrp, hrp + "qn")
+    assert h in (hrp, qhrp), addr
+    data = [CHARSET.index(c) for c in a[len(h) + 1:-6]]
     acc = bits = 0
     prog = []
     for v in data[1:]:
@@ -108,7 +112,8 @@ def address_to_key(addr, hrp):
             bits -= 8
             prog.append((acc >> bits) & 255)
     ver = data[0]
-    assert key_to_address(b"r" + bytes((0 if ver == 0 else 0x50 + ver, len(prog))) + bytes(prog), hrp) == a, addr
+    assert h == hrp or (ver == 2 and len(prog) == 32), addr
+    assert key_to_address(b"r" + bytes((0 if ver == 0 else 0x50 + ver, len(prog))) + bytes(prog), h) == a, addr
     return b"r" + bytes((0 if ver == 0 else 0x50 + ver, len(prog))) + bytes(prog)
 
 

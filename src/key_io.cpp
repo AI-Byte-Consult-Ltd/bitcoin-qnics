@@ -76,7 +76,9 @@ public:
         std::vector<unsigned char> data = {(unsigned char)id.GetWitnessVersion()};
         data.reserve(1 + CeilDiv(program.size() * 8, 5u));
         ConvertBits<8, 5, true>([&](unsigned char c) { data.push_back(c); }, program.begin(), program.end());
-        return bech32::Encode(bech32::Encoding::BECH32M, m_params.Bech32HRP(), data);
+        // Bitcoin Qnics: quantum outputs (witness v2, 32-byte program) have their own prefix.
+        const bool quantum{id.GetWitnessVersion() == 2 && program.size() == WITNESS_V2_QUANTUM_SIZE};
+        return bech32::Encode(bech32::Encoding::BECH32M, quantum ? m_params.Bech32QuantumHRP() : m_params.Bech32HRP(), data);
     }
 
     std::string operator()(const CNoDestination& no) const { return {}; }
@@ -90,7 +92,8 @@ CTxDestination DecodeDestination(const std::string& str, const CChainParams& par
     error_str = "";
 
     // Note this will be false if it is a valid Bech32 address for a different network
-    bool is_bech32 = (ToLower(str.substr(0, params.Bech32HRP().size())) == params.Bech32HRP());
+    bool is_bech32 = (ToLower(str.substr(0, params.Bech32HRP().size())) == params.Bech32HRP()) ||
+                     (ToLower(str.substr(0, params.Bech32QuantumHRP().size() + 1)) == params.Bech32QuantumHRP() + "1");
 
     if (!is_bech32 && DecodeBase58Check(str, data, 21)) {
         // base58-encoded Bitcoin addresses.
@@ -137,11 +140,18 @@ CTxDestination DecodeDestination(const std::string& str, const CChainParams& par
             return CNoDestination();
         }
         // Bech32 decoding
-        if (dec.hrp != params.Bech32HRP()) {
+        const bool quantum_hrp{dec.hrp == params.Bech32QuantumHRP()};
+        if (dec.hrp != params.Bech32HRP() && !quantum_hrp) {
             error_str = strprintf("Invalid or unsupported prefix for Segwit (Bech32) address (expected %s, got %s).", params.Bech32HRP(), dec.hrp);
             return CNoDestination();
         }
         int version = dec.data[0]; // The first 5 bit symbol is the witness version (0-16)
+        // Bitcoin Qnics: the quantum prefix is only for witness v2 with a 32-byte program.
+        // The same output written with the Bitcoin prefix (older bc1z... printouts) still decodes.
+        if (quantum_hrp && (version != 2 || dec.data.size() != 1 + CeilDiv(WITNESS_V2_QUANTUM_SIZE * 8, 5u))) {
+            error_str = strprintf("Prefix %s is only for quantum (witness v2, 32-byte) addresses", params.Bech32QuantumHRP());
+            return CNoDestination();
+        }
         if (version == 0 && dec.encoding != bech32::Encoding::BECH32) {
             error_str = "Version 0 witness address must use Bech32 checksum";
             return CNoDestination();

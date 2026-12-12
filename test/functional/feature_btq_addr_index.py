@@ -76,7 +76,11 @@ class BTQAddrIndexTest(BitcoinTestFramework):
         assert_equal(meta["complete"], "1")
         assert_equal(meta["base_hash"], base_hash)
         assert_equal(int(meta["total_sat"]), round(float(node.gettxoutsetinfo()["total_amount"]) * 1e8))
-        assert qaddr in rows and wpkh in rows
+        # The index keeps quantum addresses in their older spelling (bcrt1z…, mainnet bc1z…)
+        qprog = bytes.fromhex(key["scriptPubKey"])[2:]
+        qold = encode_segwit_address("bcrt", 2, qprog)
+        assert qaddr.startswith("bqnrt1z")
+        assert qold in rows and wpkh in rows
         for a, total in rows.items():
             assert_equal(total, self.scan(a))
 
@@ -84,7 +88,7 @@ class BTQAddrIndexTest(BitcoinTestFramework):
         res = subprocess.run([sys.executable, os.path.join(srcdir, "btq_utxo_index.py"), "--dump", dump,
                               "--base-height", str(base), "--hrp", "bcrt", "--check", qaddr],
                              check=True, capture_output=True, text=True).stdout
-        assert f"check {qaddr} {rows[qaddr]} sat" in res
+        assert f"check {qaddr} {rows[qold]} sat" in res
 
         self.log.info("Explorer answers from the index, also after new blocks")
         self.generatetoaddress(node, 2, qaddr)

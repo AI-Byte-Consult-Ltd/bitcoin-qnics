@@ -11,7 +11,7 @@ let chromium; try { ({ chromium } = require('playwright')); } catch (e) { consol
 let jsQR = null, PNG = null; try { jsQR = require('jsqr'); PNG = require('pngjs').PNG; } catch (e) { /* optional */ }
 
 const SEED = '11'.repeat(32);
-const ADDR = 'bc1z4rajxnm364pf0syfx6ly4ng7d5sut0qpg0035l556fglz9chdq4qqm0hhu'; // checked against the node's /btqwallet/api/address
+const ADDR = 'bqn1z4rajxnm364pf0syfx6ly4ng7d5sut0qpg0035l556fglz9chdq4qzsrptl'; // = bc1z4rajxnm…m0hhu of the node's /btqwallet/api/address, with the quantum prefix
 
 (async () => {
   // 1. geometry: the secret box is hidden by >= 2 sheets on both sides, nothing of it is outside
