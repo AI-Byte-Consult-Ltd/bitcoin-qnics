@@ -597,7 +597,8 @@ class App:
             pass
         try:
             for t in self.rpc.call("getchaintips"):
-                if t["status"] != "active" and t["height"] >= tip - 100 and t["branchlen"] > 0:
+                if t["status"] != "active" and t["height"] >= tip - 100 and t["branchlen"] >= 2:
+                    # a 1-block side branch is an ordinary stale block (two miners found a block at once)
                     out.append({"id": f"tip:{t['hash']}", "kind": "competing_branch",
                                 "text": f"Competing branch seen: {t['branchlen']} block(s) up to height {t['height']} "
                                         f"({t['status']}).", "time": int(now)})

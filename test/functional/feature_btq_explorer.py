@@ -125,10 +125,20 @@ class BTQExplorerTest(BitcoinTestFramework):
             code, page = self.get(f"/block/{height + 2}")
             assert "Message in the coinbase" not in page
 
-            self.log.info("A competing branch shows a network warning")
-            node.invalidateblock(node.getblockhash(height + 2))
-            self.generatetoaddress(node, 2, legacy)  # the old block height+2 is now a side branch
-            node.reconsiderblock(node.getblockhash(height + 1))
+            self.log.info("A 1-block stale branch is not a warning")
+            old2 = node.getblockhash(height + 2)
+            node.invalidateblock(old2)
+            self.generatetoaddress(node, 2, legacy)  # the old block height+2 is now a 1-block side branch
+            node.reconsiderblock(old2)
+            self.wait_api("/api/status", lambda j: j.get("blocks") == height + 3)
+            time.sleep(61)  # alerts are cached for 60 s
+            assert_equal(json.loads(self.get("/api/alerts")[1])["alerts"], [])
+
+            self.log.info("A competing branch of 2+ blocks shows a network warning")
+            fork = node.getblockhash(height + 2)
+            node.invalidateblock(fork)
+            self.generatetoaddress(node, 3, qaddr)  # heights +2..+3 are now a 2-block side branch
+            node.reconsiderblock(fork)
             j = self.wait_api("/api/alerts", lambda j: any(a["kind"] == "competing_branch" for a in j["alerts"]), timeout=90)
             code, page = self.get("/")
             assert "Network warning" in page
