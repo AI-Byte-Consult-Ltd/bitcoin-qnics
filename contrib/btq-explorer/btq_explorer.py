@@ -78,6 +78,7 @@ READ_ONLY_METHODS = {
     "getmininginfo", "getnetworkhashps", "getnetworkinfo", "scantxoutset", "getrawmempool",
     "getrawtransaction", "getmempoolinfo", "getsecurityinfo", "getchaintips",
 }
+PAUSE_GAP = 2 * 3600          # a gap between blocks longer than this is a pause in mining
 HASHRATE_SPIKE = 3.0          # alert when the last 12 blocks ran this many times faster than the last 144
 
 SCAN_MAX_AGE = 6 * 3600       # re-scan an address after this many seconds
@@ -607,17 +608,40 @@ class App:
         try:
             rx = tip - RANDOMX_HEIGHT
             if rx >= 48:
-                recent = float(self.rpc.call("getnetworkhashps", 12))
-                base = float(self.rpc.call("getnetworkhashps", min(144, rx)))
-                if base > 0 and recent > HASHRATE_SPIKE * base:
-                    out.append({"id": f"hashrate:{tip // 12}", "kind": "hashrate_spike",
-                                "text": f"Hashrate spike: last 12 blocks {fmt_hashrate(recent)}, "
-                                        f"{recent / base:.1f}x the average of the last {min(144, rx)} ({fmt_hashrate(base)}).",
-                                "time": int(now)})
+                # Count the baseline only since the last long pause in mining: a pause stretches
+                # the time of the window and makes the average look low (a false spike after it).
+                n = self.blocks_since_pause(tip, min(144, rx))
+                if n >= 48:
+                    recent = float(self.rpc.call("getnetworkhashps", 12))
+                    base = float(self.rpc.call("getnetworkhashps", n))
+                    if base > 0 and recent > HASHRATE_SPIKE * base:
+                        out.append({"id": f"hashrate:{tip // 12}", "kind": "hashrate_spike",
+                                    "text": f"Hashrate spike: last 12 blocks {fmt_hashrate(recent)}, "
+                                            f"{recent / base:.1f}x the average of the last {n} ({fmt_hashrate(base)}).",
+                                    "time": int(now)})
         except Exception:
             pass
         self._alerts = (now, out)
         return out
+
+    def blocks_since_pause(self, tip, limit):
+        """How many of the last `limit` blocks came after the last gap longer than PAUSE_GAP."""
+        cache = getattr(self, "_btimes", None)
+        if cache is None:
+            cache = self._btimes = {}
+        prev_t = None
+        for k in range(limit + 1):
+            h = tip - k
+            bh = self.rpc.call("getblockhash", h)
+            t = cache.get(bh)
+            if t is None:
+                t = cache[bh] = int(self.rpc.call("getblockheader", bh)["time"])
+            if prev_t is not None and prev_t - t > PAUSE_GAP:
+                return k
+            prev_t = t
+        if len(cache) > 1000:
+            cache.clear()
+        return limit
 
     def quantum_stats(self, con):
         """BQN held on quantum (witness v2, bc1z…) addresses and the share of all coins.
