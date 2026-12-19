@@ -35,10 +35,14 @@ $jobs = 1..$Threads | ForEach-Object {
         while ($true) { & $cli -rpcclienttimeout=0 "-datadir=C:\NICS\BitcoinQuantum\mainnet-data" generatetoaddress 1 $addr 20000000 | Out-Null }
     }
 }
+# Optional message queue (coinbase-queue.json next to this script; see coinbase-queue.ps1).
+$queue = Test-Path (Join-Path $here "coinbase-queue.json")
+if ($queue) { . (Join-Path $here "coinbase-queue.ps1"); Write-Host "Coinbase message queue: on" -ForegroundColor Cyan }
 try {
     $last = [int](BtqCli getblockcount)
     while ($true) {
         Start-Sleep -Seconds 5
+        if ($queue) { CoinbaseQueueStep }
         $h = [int](BtqCli getblockcount)
         if ($h -gt $last) {
             $info = BtqCliJson getmininginfo

@@ -27,3 +27,7 @@ target/
 /guix-build-*
 
 /ci/scratch/
+
+# Bitcoin Qnics miner message queue: private token and state (laptop only)
+coinbase-queue.json
+coinbase-queue-state.json
