@@ -64,7 +64,8 @@ Built and covered by tests (`src/test/btq_fork_tests.cpp`,
       races are 1–2 blocks. A node cut off for longer than that follows the network again
       after a restart with `-btqmaxreorg=0`. `getsecurityinfo` shows the limit and the last
       refused branch. *Alerts:* the explorer's `/api/alerts` (and a banner on its home page)
-      reports a refused branch, a competing branch next to the tip and a hashrate spike
+      reports a refused branch, a competing branch next to the tip (not one 6+ blocks behind
+      that has not grown for 24 h) and a hashrate spike
       (last 12 blocks over 3× the last 144); a bot job sends each new alert to the owner.
       *Coinbase message:* `setcoinbasetext "<text>" <not_before>` puts up to 80 printable
       bytes into the coinbase of the first mined block whose time is at or after

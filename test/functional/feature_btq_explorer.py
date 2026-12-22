@@ -8,6 +8,7 @@ Runs the explorer as a separate process, lets it index the BTQ blocks and
 checks the home, block, transaction, address and search pages and the JSON
 API, including a quantum (witness v2) address.
 """
+import importlib.util
 import json
 import os
 import subprocess
@@ -45,7 +46,58 @@ class BTQExplorerTest(BitcoinTestFramework):
             time.sleep(0.5)
         raise AssertionError(f"timeout waiting for {path}")
 
+    def test_dead_branches(self, script):
+        """Which side branches are worth a warning, against a fake node."""
+        spec = importlib.util.spec_from_file_location("btq_explorer", script)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        now, day = int(time.time()), 86400
+
+        class FakeRPC:
+            def __init__(self):
+                self.tips = []
+
+            def call(self, method, *params):
+                if method == "getchaintips":
+                    return self.tips
+                if method == "getblockheader":
+                    age = next(t["age"] for t in self.tips if t["hash"] == params[0])
+                    if age is None:
+                        raise RuntimeError("no header")
+                    return {"time": now - age}
+                return {}
+
+        class Indexer:
+            tip = 1000
+
+        def branch(name, height, age):
+            return {"hash": name, "height": height, "branchlen": 2, "status": "valid-fork", "age": age}
+
+        def warned(app):
+            app._alerts = None  # drop the 60 s cache
+            return [a["id"] for a in app.alerts()]
+
+        def new_app(*tips):
+            rpc = FakeRPC()
+            rpc.tips = list(tips)
+            return mod.App(rpc, None, Indexer(), None)
+
+        assert_equal(warned(new_app(branch("dead", 992, 3 * day))), [])
+        assert_equal(warned(new_app(branch("edge", 994, 3 * day))), [])
+        assert_equal(warned(new_app(branch("near", 995, 3 * day))), ["tip:near"])
+        assert_equal(warned(new_app(branch("fresh", 992, 3600))), ["tip:fresh"])
+        assert_equal(warned(new_app(branch("unknown", 992, None))), ["tip:unknown"])
+        # a dead branch that grows again warns, even if its new block carries an old time
+        app = new_app(branch("dead", 991, 3 * day))
+        assert_equal(warned(app), [])
+        app.rpc.tips = [branch("grown", 992, 3 * day)]
+        assert_equal(warned(app), ["tip:grown"])
+        assert_equal(warned(app), ["tip:grown"])
+
     def run_test(self):
+        self.log.info("Old side branches that stopped growing are not a warning")
+        self.test_dead_branches(os.path.join(self.config["environment"]["SRCDIR"], "contrib", "btq-explorer", "btq_explorer.py"))
+
         node = self.nodes[0]
         key = node.createquantumkey()
         qaddr = key["address"]

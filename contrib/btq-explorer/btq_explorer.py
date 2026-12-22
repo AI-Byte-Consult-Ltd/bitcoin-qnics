@@ -79,6 +79,8 @@ READ_ONLY_METHODS = {
     "getrawtransaction", "getmempoolinfo", "getsecurityinfo", "getchaintips",
 }
 PAUSE_GAP = 2 * 3600          # a gap between blocks longer than this is a pause in mining
+STALE_BRANCH_LAG = 6          # a side branch this many blocks behind the tip...
+STALE_BRANCH_AGE = 24 * 3600  # ...with no new block for this long is dead: no warning
 HASHRATE_SPIKE = 3.0          # alert when the last 12 blocks ran this many times faster than the last 144
 
 SCAN_MAX_AGE = 6 * 3600       # re-scan an address after this many seconds
@@ -597,9 +599,14 @@ class App:
         except Exception:
             pass
         try:
-            for t in self.rpc.call("getchaintips"):
-                if t["status"] != "active" and t["height"] >= tip - 100 and t["branchlen"] >= 2:
-                    # a 1-block side branch is an ordinary stale block (two miners found a block at once)
+            tips = self.rpc.call("getchaintips")
+            # When each branch tip was first seen; 0 for those already there at the start.
+            known = getattr(self, "_tips_seen", None)
+            self._tips_seen = {t["hash"]: 0 if known is None else known.get(t["hash"], now) for t in tips}
+            for t in tips:
+                # a 1-block side branch is an ordinary stale block (two miners found a block at once)
+                if (t["status"] != "active" and t["height"] >= tip - 100 and t["branchlen"] >= 2
+                        and not self.branch_is_dead(t, tip, now)):
                     out.append({"id": f"tip:{t['hash']}", "kind": "competing_branch",
                                 "text": f"Competing branch seen: {t['branchlen']} block(s) up to height {t['height']} "
                                         f"({t['status']}).", "time": int(now)})
@@ -623,6 +630,16 @@ class App:
             pass
         self._alerts = (now, out)
         return out
+
+    def branch_is_dead(self, t, tip, now):
+        """A side branch far behind the tip that has stopped growing. The time in a header is
+        chosen by its miner, so a tip that appeared while we were running also counts as new."""
+        if tip - t["height"] < STALE_BRANCH_LAG or now - self._tips_seen[t["hash"]] < STALE_BRANCH_AGE:
+            return False
+        try:
+            return now - int(self.rpc.call("getblockheader", t["hash"])["time"]) >= STALE_BRANCH_AGE
+        except Exception:
+            return False  # age unknown: keep the warning
 
     def blocks_since_pause(self, tip, limit):
         """How many of the last `limit` blocks came after the last gap longer than PAUSE_GAP."""
