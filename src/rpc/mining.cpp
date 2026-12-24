@@ -165,7 +165,7 @@ static RPCMethod getnetworkhashps()
     };
 }
 
-static bool GenerateBlock(ChainstateManager& chainman, CBlock&& block, uint64_t& max_tries, std::shared_ptr<const CBlock>& block_out, bool process_new_block)
+static bool GenerateBlock(ChainstateManager& chainman, CBlock&& block, uint64_t& max_tries, std::shared_ptr<const CBlock>& block_out, bool process_new_block, bool stop_if_stale = false)
 {
     block_out.reset();
     block.hashMerkleRoot = BlockMerkleRoot(block);
@@ -187,7 +187,21 @@ static bool GenerateBlock(ChainstateManager& chainman, CBlock&& block, uint64_t&
         return rx_target && UintToArith256(BTQRandomXMiningHash(*rx_seed, block)) <= *rx_target;
     }};
 
-    while (max_tries > 0 && block.nNonce < std::numeric_limits<uint32_t>::max() && !pow_ok() && !chainman.m_interrupt) {
+    // Bitcoin Qnics: when several generatetoaddress calls mine at once and one of
+    // them finds the block, the others must stop searching on the old tip at once.
+    // Searching a stale block wastes the CPU and, at a RandomX key change, makes the
+    // node rebuild the mining dataset back and forth between the two keys.
+    const auto stale{[&] {
+        if (!stop_if_stale || !rx_seed) return false; // one RandomX hash costs far more than this check
+        LOCK(cs_main);
+        const CBlockIndex* tip{chainman.ActiveChain().Tip()};
+        return tip && tip->GetBlockHash() != block.hashPrevBlock;
+    }};
+
+    while (max_tries > 0 && block.nNonce < std::numeric_limits<uint32_t>::max() && !chainman.m_interrupt) {
+        // Checked before each hash: a hash with the old key could rebuild the old dataset.
+        if (stale()) return true; // no block: the caller builds a new template on the new tip
+        if (pow_ok()) break;
         ++block.nNonce;
         --max_tries;
     }
@@ -253,11 +267,18 @@ static UniValue generateBlocks(ChainstateManager& chainman, node::BlockTemplateM
         }
 
         std::shared_ptr<const CBlock> block_out;
-        if (!GenerateBlock(chainman, std::move(block), nMaxTries, block_out, /*process_new_block=*/true)) {
+        if (!GenerateBlock(chainman, std::move(block), nMaxTries, block_out, /*process_new_block=*/true, /*stop_if_stale=*/true)) {
             break;
         }
 
         if (block_out) {
+            // Bitcoin Qnics: write our own new block and the chain state to disk now,
+            // so that a crash or power loss right after cannot make the node forget it
+            // and mine the same height again.
+            {
+                LOCK(cs_main);
+                chainman.ActiveChainstate().ForceFlushStateToDisk(/*wipe_cache=*/false);
+            }
             --nGenerate;
             blockHashes.push_back(block_out->GetHash().GetHex());
             if (!text.empty()) {
