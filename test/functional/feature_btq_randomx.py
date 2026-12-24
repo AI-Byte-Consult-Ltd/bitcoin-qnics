@@ -10,7 +10,9 @@ give a RandomX hash under the target (key = hash of the seed block). A second
 node syncs the chain over P2P, so headers and blocks are validated with
 RandomX; a node restart reloads the block index.
 """
-from test_framework.authproxy import JSONRPCException
+import threading
+
+from test_framework.authproxy import AuthServiceProxy, JSONRPCException
 from test_framework.messages import CBlock, CBlockHeader, from_hex
 from test_framework.test_framework import BitcoinTestFramework
 from test_framework.util import assert_equal
@@ -93,6 +95,32 @@ class BTQRandomXTest(BitcoinTestFramework):
             assert_equal(cb[-18:-16], "08")  # last push: 8 random bytes
             sigs.add(cb[-16:])
         assert_equal(len(sigs), 3)
+
+        self.log.info("Parallel generatetoaddress calls mine their blocks and each block is flushed")
+        start = node.getblockcount()
+        results = []
+        threads = []
+        rpcs = [AuthServiceProxy(node.url, timeout=600) for _ in range(3)]
+        for rpc in rpcs:
+            t = threading.Thread(target=lambda r=rpc: results.append(r.generatetoaddress(8, addr)))
+            t.start()
+            threads.append(t)
+        for t in threads:
+            t.join()
+        found = [h for r in results for h in r]
+        assert_equal(len(found), 24)
+        # On regtest a RandomX block is found at the first hash, so two calls can
+        # still find a block at the same height at the same moment; on mainnet the
+        # stale check before each hash stops the search on an old tip.
+        assert node.getblockcount() >= start + 12
+        tip = node.getblockcount()
+        node.process.kill()  # a crash: no shutdown flush
+        node.process.wait()
+        node.running = False
+        node.rpc_connected = False
+        node.rpc = None
+        self.start_node(0, extra_args=self.extra_args[0])
+        assert_equal(node.getblockcount(), tip)  # every mined block was already on disk
 
 
 if __name__ == '__main__':
